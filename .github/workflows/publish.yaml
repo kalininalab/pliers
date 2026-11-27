@@ -1,0 +1,68 @@
+name: Publish to PyPI
+
+# Trusted publishing: PyPI accepts uploads from this file, in this repository, running
+# in the `pypi` environment, and no API token exists anywhere. The publisher is
+# registered on PyPI as owner `kalininalab`, repository `pliers`, workflow
+# `publish.yaml`, environment `pypi`; renaming any of these breaks the upload.
+on:
+  release:
+    types: [published]
+  # A release event runs this file as it was at the tagged commit, so a tag cut before
+  # the file existed (v4.0.1) is published by hand: Actions -> Publish to PyPI -> Run
+  # workflow, with the tag. The code built is still exactly the tag's.
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag to publish, e.g. v4.0.1"
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ inputs.tag || github.event.release.tag_name }}
+    steps:
+      # refs/tags/, so a branch name or a commit cannot be published by mistake.
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: refs/tags/${{ env.TAG }}
+          persist-credentials: false
+      # Pinned by commit, and no cache: a workflow that can publish should run neither
+      # code a moved tag points at nor a cache another workflow could have written.
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
+        with:
+          enable-cache: false
+      - run: uv build
+      # The version comes from pliers/version.py, not from the tag. A tag whose
+      # version.py was not bumped would otherwise upload under the wrong number, and
+      # PyPI never lets a number be reused.
+      - name: Built version must match the tag
+        run: |
+          ls dist
+          test -f "dist/pliers_bio-${TAG#v}-py3-none-any.whl" || {
+            echo "::error::tag $TAG does not match the built version: $(ls dist)"
+            exit 1
+          }
+      - run: uvx twine check --strict dist/*
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: dist
+          path: dist/
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/project/pliers-bio/
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # release/v1
