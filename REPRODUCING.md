@@ -4,12 +4,19 @@ Everything behind the tables of the PLIERS application note: what to run, in wha
 and where each number in the paper comes from. The quick start in [`README.md`](README.md)
 is the five-minute version; this is the campaign.
 
-Two repositories are involved:
+Three places are involved:
 
 | | What it holds |
 |---|---|
-| this one | the pipeline, the model, every config, the template library |
-| [`rindti-paper`](https://github.com/ilsenatorov/rindti-paper) | the manuscript, the collected results (`data/results_summary.csv`), the table generators and the HPC runbooks |
+| this repository | the pipeline, the model, every config, the template library |
+| [`ilsenatorov/rindti`](https://github.com/ilsenatorov/rindti) at tag [`v3.0.0`](https://github.com/ilsenatorov/rindti/tree/v3.0.0) | the code the published runs were made with, under the project's former name |
+| the Zenodo record, [doi:10.5281/zenodo.24586713](https://doi.org/10.5281/zenodo.24586713) | a snapshot of this repository at the release the paper cites, and nothing else |
+| the manuscript repository, `ilsenatorov/rindti-paper` (not public) | the collected results (`data/results_summary.csv`), the table and figure generators and the HPC run records |
+
+Paths below that start with `scripts/`, `data/`, `notes/` or `rindti_results/` are
+relative to the manuscript repository, not to this one. It is not public, so those steps
+cannot be followed from a clone of this repository; the per-run metrics are published
+as a CSV with the paper's supplementary material.
 
 **Read [What you cannot reproduce exactly](#what-you-cannot-reproduce-exactly) before
 starting.** Some of it needs inputs that are fetched at run time and are not pinned.
@@ -183,7 +190,7 @@ MCC it is usually the ligand-only prior, by a wide margin.
 python -m pliers.utils.results --logdir tb_logs --output results.csv --summary true
 ```
 
-Then, in the paper repository, drop the dry runs and the partially written retry
+Then, in the manuscript repository, drop the dry runs and the partially written retry
 versions — this step appears in no other document:
 
 ```sh
@@ -191,7 +198,7 @@ python scripts/filter_results.py results.csv data/results_summary.csv
 python scripts/make_tables.py --out tables      # or: make tables
 ```
 
-`data/results_summary.csv` is authoritative. `rindti_results/results.csv` in the paper
+`data/results_summary.csv` is authoritative. `rindti_results/results.csv` in the manuscript
 repository is a superseded Phase-9 export that nothing reads.
 
 ## 7. Table 1 (published models)
@@ -228,7 +235,7 @@ the weakest provenance link in the submission.
 
 ## What you cannot reproduce exactly
 
-- **MCC of a constant predictor is now 0.** The archived results were computed with
+- **MCC of a constant predictor is now 0.** The published results were computed with
   torchmetrics' MCC, which gives a non-zero, class-balance-dependent value when the
   score is undefined (a model or baseline predicting one class for every sample): 0.084
   for all-negative predictions on a 10%-positive split of 1000. PLIERS now returns 0, as
@@ -236,11 +243,11 @@ the weakest provenance link in the submission.
   any model that collapsed to one class, than `results_summary.csv` and `baselines*.txt`
   record. Every other MCC, and every other metric, is unchanged. The MCC floor in BOSS is
   usually the ligand-only prior, which is not constant, but this has not been rechecked
-  against the archived tables.
+  against the published tables.
 - **Split filenames have changed.** `split_data` and `parse_dataset` now put the seed in
   their output names, because a re-seeded run previously found the old files under the
   same name and silently reused them. A fresh build writes `prncn_15995058.tsv` where the
-  archived `baselines.txt` and `split_index.tsv` record `prncn_adb5b2e2.tsv`. The seed was
+  recorded `baselines.txt` and `split_index.tsv` record `prncn_adb5b2e2.tsv`. The seed was
   42 throughout, so the contents are identical — only the name differs. `prepare_all`
   names already hashed the seed and are unaffected, including the
   `nlpncnndlwr_83288203.pkl` that Supplementary File 2 cites.
@@ -248,11 +255,12 @@ the weakest provenance link in the submission.
   checkpoint, MMseqs2 (`mmseqs.com/latest`), the base CUDA image, and OPM 5TVN for
   Figure 1. The container was pinned only by the floating tag `:latest`; no digest was
   recorded.
-- **The derived split and cluster files are not in either repository.** They live on
-  cluster scratch and are intended for the Zenodo archive.
-- **Davis UniProt mapping.** The real 379/379 map is on the cluster; the paper repository
-  carries only `data/davis_mapping_reconstructed.tsv`, whose own docstring says it is not
-  a record of the run.
+- **The derived split and cluster files are not archived.** They are in neither
+  repository nor the Zenodo record; they live on cluster scratch, as do the built
+  datasets.
+- **Davis UniProt mapping.** The 379/379 map the run used is on cluster scratch and is
+  not archived. `data/davis_mapping_reconstructed.tsv` in the manuscript repository is a
+  later reconstruction, and its own docstring says it is not a record of the run.
 - **Training is not bit-deterministic.** No deterministic flags are set, so expect
   agreement to within the seed-to-seed spread the tables report, not exact equality.
 

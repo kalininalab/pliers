@@ -18,7 +18,7 @@ dataset they build.
 | `structs_template_{davis,kiba}` | 2 | `template` and `bsite` region selection. Needs the template library — see `resources/templates/`. Kinase panels only; BindingDB_Kd spans many families. |
 | `threshold_*` | 3 | Binarisation thresholds either side of each dataset's default, as a sensitivity check. |
 
-`split_index.py` in the paper repo's `rindti_results/hpc/` reads this directory by name
+`split_index.py` in the manuscript repository's `rindti_results/hpc/` reads this directory by name
 (`config/snakemake/extra/*.yaml`) to map each built split file back to the config that
 produced it.
 
@@ -26,7 +26,7 @@ produced it.
 
 The split filenames these configs produce changed after the campaign ran: `split_data`
 and `parse_dataset` now carry the seed in their names, so a fresh build writes
-`prncn_15995058.tsv` where the archived `baselines.txt` and `split_index.tsv` record
+`prncn_15995058.tsv` where the recorded `baselines.txt` and `split_index.tsv` record
 `prncn_adb5b2e2.tsv`. The seed was 42 throughout, so the **contents** are unchanged — only
 the name. `prepare_all` names, including the one Supplementary File 2 cites, already
 hashed the seed and are unaffected.
