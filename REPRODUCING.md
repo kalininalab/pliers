@@ -43,7 +43,7 @@ You do not need all of it. Most claims in the paper can be checked from one data
 ```sh
 git clone https://github.com/kalininalab/pliers
 cd pliers
-git checkout v4.0.0
+git checkout v4.0.1
 ```
 
 v4.0.0 is the first release under the name PLIERS. The published runs were made on the
@@ -54,6 +54,9 @@ uncommitted edits on the cluster are in the tree (the PyG cache key, and the
 `max_iterations` cap in `align_template`); so are the 17 paper-table configs, the 14
 per-dataset ablation clones, and the kinase template library, all of which previously
 existed only in the paper repository or on cluster scratch.
+
+v4.0.1 adds the fixes in `CHANGELOG.md`, among them the biotite 2 breakage of `bsite` and
+`template` and a leakage check that compares clusters. Use it rather than v4.0.0.
 
 **The rename does not move any dataset.** Every configuration key, every configuration
 value, the `Drug_ID`/`Target_ID` table columns and the snakemake rule and output
