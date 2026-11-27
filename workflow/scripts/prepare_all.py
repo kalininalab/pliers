@@ -7,14 +7,22 @@ from utils import get_config
 
 
 def process(row: pd.Series) -> dict:
-    """Process each interaction."""
-    split = row["split"]
-    return {
+    """Process each interaction.
+
+    ``_group`` is carried through when ``split_data`` wrote one (every method but
+    ``random``): it is the unit the split was performed on, so it is what a leakage
+    check has to compare. Raw IDs are not enough - two entities in one similarity
+    cluster have distinct IDs, so an ID comparison can never see cluster leakage.
+    """
+    out = {
         "label": row["Y"],
-        "split": split,
+        "split": row["split"],
         "prot_id": row["Target_ID"],
         "drug_id": row["Drug_ID"],
     }
+    if "_group" in row:
+        out["group"] = row["_group"]
+    return out
 
 
 def process_df(df: DataFrame) -> Iterable[dict]:

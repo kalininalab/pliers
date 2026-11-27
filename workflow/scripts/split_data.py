@@ -160,4 +160,7 @@ if __name__ == "__main__":
         inter = split_random(inter, **fracs)
     else:
         raise NotImplementedError(f"Unknown split type {method!r}!")
-    inter.drop(columns=GROUP_COL, errors="ignore").to_csv(snakemake.output.split_data, sep="\t")
+    # `_group` is kept, not dropped: it is the column the split was actually performed
+    # on, and it is the only way a downstream leakage check can tell that two entities
+    # with distinct IDs belong to one cluster. `random` has no group column.
+    inter.to_csv(snakemake.output.split_data, sep="\t")

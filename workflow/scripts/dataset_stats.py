@@ -119,6 +119,16 @@ def _splits(final: pd.DataFrame, method: str) -> dict:
 
     column = COLD_SPLITS.get(method)
     if column is not None:
+        # Compare the column the split was actually performed on. For `cluster_*` that
+        # is the cluster representative, carried through as `group`: entities sharing a
+        # cluster have distinct raw IDs, so comparing `prot_id`/`drug_id` is 0 by
+        # construction and can never detect the leakage clustering exists to prevent.
+        # Pickles built before `_group` was retained have no group column; say so
+        # rather than report a reassuring zero.
+        if "group" in final.columns:
+            column = "group"
+        elif method.startswith("cluster_"):
+            out["leakage_vacuous"] = True
         train = set(final[final["split"] == "train"][column])
         test = set(final[final["split"] == "test"][column])
         out["leakage_column"] = column
@@ -228,7 +238,10 @@ def render(stats: dict) -> str:
         )
     if "leakage_overlap" in stats:
         overlap = stats["leakage_overlap"]
-        verdict = "OK" if overlap == 0 else "LEAKAGE"
+        if stats.get("leakage_vacuous"):
+            verdict = "NOT CHECKED (no group column; rebuild to check clusters)"
+        else:
+            verdict = "OK" if overlap == 0 else "LEAKAGE"
         lines.append(_line(f"train/test {stats['leakage_column']} overlap", overlap, f"<- {verdict}"))
     if stats["empty_splits"]:
         lines.append(_line("empty splits", ", ".join(stats["empty_splits"]), "<- DEGENERATE"))
@@ -273,6 +286,14 @@ def main(pickles: list[str], output: str = None, table: str = None) -> None:
 
     problems = 0
     for stats in collected:
+        if stats.get("leakage_vacuous"):
+            print(
+                f"\nWARNING: {stats['pickle']} ({stats['split_method']}) was built before the "
+                "split's group column was retained, so only raw IDs can be compared. Entities "
+                "in one cluster have distinct IDs, so this overlap is 0 by construction and is "
+                "not evidence of a leak-free split. Rebuild the dataset to check clusters.",
+                file=sys.stderr,
+            )
         if stats.get("leakage_overlap", 0):
             problems += 1
             print(
@@ -295,8 +316,10 @@ def main(pickles: list[str], output: str = None, table: str = None) -> None:
 
 if __name__ == "__main__":
     if "snakemake" in globals():
-        with open(snakemake.output.stats, "w") as handle:  # noqa: F821
-            json.dump(collect(snakemake.input.pickle), handle, indent=2)  # noqa: F821
+        # Via `main`, not `collect`: the leakage and degenerate-split checks are the
+        # point of running this as a rule, and they live in `main`. A build that leaks
+        # has to fail here rather than hand a quietly broken dataset to a GPU queue.
+        main([snakemake.input.pickle], output=snakemake.output.stats)  # noqa: F821
     else:
         # argparse rather than jsonargparse: the point of this tool is to take a shell
         # glob over a whole results directory, and `nargs="+"` accepts that directly

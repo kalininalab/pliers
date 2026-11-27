@@ -20,6 +20,13 @@
 - **`pliers-train` with no dataset set** failed with a `NoneType` `TypeError`. It now
   stops with a one-line error naming `datamodule.filename`, and a wrong path is caught
   before `tb_logs/` is created.
+- **The leakage check could not see cluster leakage, and never ran.** `dataset_stats`
+  compared raw `prot_id`/`drug_id` sets, but `cluster_*` splits assign by cluster
+  representative, so entities sharing a cluster have distinct IDs and the overlap was 0
+  by construction. `split_data` now keeps the `_group` column, `prepare_all` carries it
+  as `group`, and the check compares that. `dataset_stats` is now a rule in `rule all`
+  and fails the build on leakage or an empty split; a dataset built before this change
+  is reported as not checked rather than clean.
 
 ### Changed
 

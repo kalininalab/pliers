@@ -134,3 +134,16 @@ rule prepare_all:
         combined_pickle=final_output,
     script:
         "../scripts/prepare_all.py"
+
+
+# The correctness gate on a finished dataset: an entity, or a whole similarity cluster,
+# on both sides of the train/test boundary, or an empty val/test split, fails the build
+# here rather than surfacing as a mysterious result after a GPU run. Part of `rule all`,
+# so it runs on every build; cheap, since it only reads the pickle it describes.
+rule dataset_stats:
+    input:
+        pickle=final_output,
+    output:
+        stats=sh._target("dataset_stats", sh.namer(config) + ".json"),
+    script:
+        "../scripts/dataset_stats.py"

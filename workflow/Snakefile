@@ -21,3 +21,4 @@ rule all:
     input:
         final_output,
         rules.baseline.output.baseline,
+        rules.dataset_stats.output.stats,
