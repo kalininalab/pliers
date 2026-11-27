@@ -34,6 +34,10 @@ first and pip will keep it:
     pip install torch --index-url https://download.pytorch.org/whl/cpu
     pip install -e ".[dev,workflow]"
 
+``pip install pliers-bio`` installs the package from PyPI: the model and ``pliers-train``,
+enough to train on a dataset that has already been prepared. Building datasets needs the
+Snakemake pipeline and the configs, which only the clone has.
+
 Optional dependency groups:
 
   - ``workflow`` - snakemake and the data-preparation pipeline

@@ -29,13 +29,19 @@ interactions (TSV)─┘
 
 ## Installation
 
-Requires Python ≥ 3.11 and `git`. PLIERS is installed from a clone, not from PyPI: the
-configs (`config/`) and the data pipeline (`workflow/`) live in the repository.
+Requires Python ≥ 3.11 and `git`. Install PLIERS from a clone: the configs (`config/`)
+and the data pipeline (`workflow/`) live in the repository, not in the PyPI package.
 
 ```bash
 git clone https://github.com/kalininalab/pliers
 cd pliers
 ```
+
+### From PyPI (training only)
+
+`pip install pliers-bio` installs the model and `pliers-train`, enough to train on a
+dataset that has already been prepared. Building datasets needs the Snakemake pipeline,
+which only the clone has.
 
 ### With uv (recommended)
 
