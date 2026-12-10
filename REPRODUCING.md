@@ -81,7 +81,7 @@ rename also carries the old `prot_drug_max_*` keys and is quickest to regenerate
 ## 2. Build the environment
 
 ```sh
-uv sync --locked --extra workflow        # add --extra plm for the protein-language-model arm
+uv sync --locked --extra workflow        # add --extra esm for the ESM-1b arm
 ```
 
 `uv.lock` is the pinned environment and `uv lock --check` verifies it against
