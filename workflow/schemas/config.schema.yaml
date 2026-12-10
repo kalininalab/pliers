@@ -49,13 +49,42 @@ properties:
         properties:
           method:
             type: string
-            enum: [distance, esm]
+            enum: [distance, plm, esm]
+            description: >-
+              'plm' embeds each protein with a HuggingFace protein language model;
+              'esm' is its deprecated alias (ESM-1b).
           distance:
             type: object
             additionalProperties: false
             properties:
               threshold:
                 type: number
+          plm:
+            type: object
+            additionalProperties: false
+            properties:
+              model_id:
+                type: string
+              layer:
+                description: "'last' (final, normalised state) or an index into hidden_states; 0 is the embeddings."
+                oneOf:
+                  - {const: last}
+                  - {type: integer, minimum: 0}
+              batch_tokens:
+                type: integer
+                minimum: 1
+              device:
+                enum: [auto, cpu, cuda]
+              space_join:
+                description: "Separate residues with spaces (ProtTrans models). 'auto' decides from the model family."
+                oneOf:
+                  - {const: auto}
+                  - {type: boolean}
+              trust_remote_code:
+                type: boolean
+              max_residues:
+                description: "Longest sequence embedded; null takes the limit from the tokenizer and config."
+                type: [integer, "null"]
           node_feats:
             type: string
             enum: [label, onehot]

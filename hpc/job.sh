@@ -42,7 +42,7 @@ export UV_CACHE_DIR="$ROOT/cache/uv"
 # interpreter there. get_datasets.py needs a 3.11 one (see its PEP 723 header), so point
 # uv at scratch, where it can download and then cache it across jobs.
 export UV_PYTHON_INSTALL_DIR="$ROOT/cache/python"
-export TORCH_HOME="$ROOT/cache/torch"   # fair-esm downloads its checkpoints here
+export TORCH_HOME="$ROOT/cache/torch"   # torch hub cache; HuggingFace models go to $HF_HOME below
 export HF_HOME="$ROOT/cache/hf"
 export MPLCONFIGDIR="$ROOT/cache/mpl"
 export XDG_CACHE_HOME="$ROOT/cache/xdg"

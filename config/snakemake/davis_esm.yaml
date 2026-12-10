@@ -5,7 +5,7 @@
 # `model.prot.method: vector` (see config/pli/esm.yaml) - the graph encoder cannot
 # consume this input.
 #
-# Needs the optional dependency: `uv sync --extra esm`.
+# Needs the optional dependency: `uv sync --extra plm`.
 source: datasets/davis/resources
 prots:
   features:

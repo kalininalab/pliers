@@ -108,9 +108,11 @@ Features
 
 Proteins (``prots.features``):
 
-- ``method``: ``distance`` for a residue contact graph, or ``esm`` to replace the graph
-  with one mean-pooled ESM-1b vector per protein. See *Sequence instead of structure*
-  below; the two are the arms of the structure-vs-sequence comparison.
+- ``method``: ``distance`` for a residue contact graph, or ``plm`` to replace the graph
+  with one mean-pooled vector per protein from a HuggingFace protein language model
+  (``esm`` is a deprecated alias for ``plm`` with the default ESM-1b model). See
+  *Sequence instead of structure* below; the two are the arms of the
+  structure-vs-sequence comparison.
 - ``node_feats``: ``label`` or ``onehot`` residue identity.
 - ``edge_feats``: ``none``, or ``distance`` to keep the Cα-Cα distance as a
   continuous edge attribute. Only the ``transformer`` node module consumes it -
@@ -127,21 +129,47 @@ Ligands (``drugs``):
 Sequence instead of structure
 -----------------------------
 
-``prots.features.method: esm`` embeds each protein with ESM-1b instead of building a
-graph, which is a two-key change rather than one: the dataset side needs ``esm``, and
-the model side needs ``model.prot.method: vector``, because
+``prots.features.method: plm`` embeds each protein with a protein language model instead
+of building a graph, which is a two-key change rather than one: the dataset side needs
+``plm``, and the model side needs ``model.prot.method: vector``, because
 :class:`pliers.layers.encoder.GraphEncoder` cannot consume a lone vector. Ready-made
 pairs are ``config/snakemake/{davis,kiba,bindingdb_kd}_esm.yaml`` with
 ``config/pli/esm.yaml``.
 
-It needs the optional dependency (``uv sync --extra esm``) and downloads a
-650M-parameter checkpoint on first use.
+Any HuggingFace model works; choose it under ``prots.features.plm``:
+
+.. code-block:: yaml
+
+    prots:
+      features:
+        method: plm
+        plm:
+          model_id: facebook/esm2_t33_650M_UR50D   # default: facebook/esm1b_t33_650M_UR50S
+          layer: last          # or an index into hidden_states (0 = embeddings)
+
+The other keys (``batch_tokens``, ``device``, ``space_join``, ``trust_remote_code``,
+``max_residues``) are documented in ``workflow/schemas/config.schema.yaml``. ProtTrans
+models (ProtT5, ProtBERT) expect space-separated residues; ``space_join: auto`` handles
+that, and the run aborts if the tokenizer still does not split per residue rather than
+writing meaningless vectors. Ankh is the exception to ``auto``: it is a T5-family model
+that takes unspaced sequences, so set ``space_join: false`` for it. The vector size is
+whatever the model's hidden size is.
+
+It needs the optional dependency (``uv sync --extra plm``) and downloads the checkpoint
+on first use (650 MB of weights for the default).
 
 .. Warning::
-    ESM-1b truncates at 1,022 residues, keeping the N-terminal part. On Davis that
-    affects 70 of 379 sequences and removes the whole annotated catalytic domain of 13
-    proteins, while the graph arm sees the full-length structure. The two arms are
-    therefore not seeing the same proteins for the longest entries.
+    Every model has a context limit, and longer proteins are truncated, keeping the
+    N-terminal part; the count is printed when the featurisation runs. For ESM-1b the
+    limit is 1,022 residues: on Davis that affects 70 of 379 sequences and removes the
+    whole annotated catalytic domain of 13 proteins, while the graph arm sees the
+    full-length structure. The two arms are therefore not seeing the same proteins for
+    the longest entries.
+
+.. Note::
+    ``method: esm`` and ``method: plm`` with the default model name the same artifact.
+    Embeddings from the HuggingFace ESM-1b are the same model as before but are not
+    bit-identical to runs made with the old ``fair-esm`` script.
 
 Sweeps and ablations
 --------------------

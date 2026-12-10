@@ -1,5 +1,24 @@
 # CHANGELOG
 
+## [Unreleased]
+
+### Changed
+
+- **The sequence arm takes any HuggingFace protein language model.** The new
+  `prots.features.method: plm` embeds each protein with `prots.features.plm.model_id`
+  (default `facebook/esm1b_t33_650M_UR50S`, the model the arm always used), optionally
+  from an intermediate `layer`, mean-pooled over residue tokens. ProtTrans models get
+  their space-separated input automatically, and the run aborts if a tokenizer does not
+  split per residue. Ankh needs `space_join: false`. The vector size follows the model.
+- **`method: esm` is a deprecated alias** for `plm` with the default model; existing
+  configs keep working and warn once. The `esm` extra is now `plm` (`transformers`
+  and `sentencepiece` instead of `fair-esm`, with `protobuf>=7.36.1`); `extract_esm.py` and `prot_esm.py` are gone.
+- **Sequence-arm datasets are rebuilt once.** Artifact names hash the whole config and
+  `prots.features` now carries the `plm` block, so a `*_esm.yaml` dataset gets a new name.
+  Structure-arm (`distance`) names are unchanged.
+- **ESM-1b embeddings are not bit-identical to earlier runs.** Same weights, but the
+  tokenizer, batching and pooling now go through `transformers`. See `REPRODUCING.md`.
+
 ## [v4.0.1] - 2026-11-27
 
 ### Fixed

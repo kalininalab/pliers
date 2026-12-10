@@ -5,12 +5,12 @@ prot_data = sh._target("prot_data", sh.namer(config["prots"]) + ".pkl")
 
 if config["prots"]["features"]["method"] == "distance":
 
-    ruleorder: distance_based > esm
+    ruleorder: distance_based > plm
 
 
-elif config["prots"]["features"]["method"] == "esm":
+elif config["prots"]["features"]["method"] == "plm":
 
-    ruleorder: esm > distance_based
+    ruleorder: plm > distance_based
 
 
 else:
@@ -30,10 +30,12 @@ rule distance_based:
         "../scripts/distance_based.py"
 
 
-rule esm:
+rule plm:
     input:
         seqs=sh.tables["prot"],
     output:
         pickle=prot_data,
+    params:
+        plm=config["prots"]["features"].get("plm"),
     script:
-        "../scripts/prot_esm.py"
+        "../scripts/prot_plm.py"

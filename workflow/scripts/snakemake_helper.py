@@ -1,8 +1,42 @@
 import hashlib
 import json
 import os
+import warnings
 
 import pandas as pd
+
+# Defaults for `prots.features.plm`. They live here and not in default.yaml on purpose:
+# the artifact names hash the whole config, so a `plm` block in the defaults would rename
+# every structure-arm artifact too.
+PLM_DEFAULTS = {
+    "model_id": "facebook/esm1b_t33_650M_UR50S",
+    "layer": "last",
+    "batch_tokens": 8192,
+    "device": "auto",
+    "space_join": "auto",
+    "trust_remote_code": False,
+    "max_residues": None,
+}
+
+
+def normalise_features(config: dict) -> dict:
+    """Resolve the deprecated ``esm`` method and fill the ``plm`` defaults, in place.
+
+    ``esm`` meant ESM-1b through fair-esm; it now means ``plm`` with the default model.
+    Doing this before anything is hashed makes the alias and the explicit form resolve to
+    the same artifact name. The structure arm is left exactly as it was.
+    """
+    features = config["prots"]["features"]
+    if features["method"] == "esm":
+        warnings.warn(
+            "prots.features.method: esm is deprecated, use method: plm (the default model_id is still ESM-1b).",
+            DeprecationWarning,
+            stacklevel=2,
+        )
+        features["method"] = "plm"
+    if features["method"] == "plm":
+        features["plm"] = {**PLM_DEFAULTS, **features.get("plm", {})}
+    return config
 
 
 def flatten_config(config: dict) -> dict:
@@ -76,7 +110,7 @@ class SnakemakeHelper:
         # splitext, not split("."): Davis target IDs contain dots
         # (e.g. "RSK1(KinDom.1-N-terminal)"), and truncating at the first one
         # produced ids whose files do not exist. The distance_based rule then had
-        # unsatisfiable inputs and snakemake silently fell back to the esm rule,
+        # unsatisfiable inputs and snakemake silently fell back to the plm rule,
         # quietly changing the protein featurisation method.
         self.prot_ids = [os.path.splitext(x)[0] for x in os.listdir(structures) if x.endswith(".pdb")]
         if not self.prot_ids:

@@ -41,7 +41,7 @@ Snakemake pipeline and the configs, which only the clone has.
 Optional dependency groups:
 
   - ``workflow`` - snakemake and the data-preparation pipeline
-  - ``esm`` - protein language model features (``prots.features.method: esm``)
+  - ``plm`` - HuggingFace protein language model features (``prots.features.method: plm``)
   - ``data`` - dataset download helpers (gdown, requests). Deliberately *not* PyTDC,
     which pins ``numpy<2`` and so cannot share an environment with the training stack;
     ``workflow/scripts/get_datasets.py`` declares it inline (PEP 723) and runs under

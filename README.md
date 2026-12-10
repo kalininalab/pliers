@@ -81,12 +81,12 @@ pip install -e ".[dev,workflow]"
 | Extra | What it adds |
 |---|---|
 | `workflow` | snakemake and the data-preparation pipeline (needed for the quick start) |
-| `esm` | ESM protein language model features (`prots.features.method: esm`) |
+| `plm` | HuggingFace protein language model features (`prots.features.method: plm`) |
 | `data` | dataset download helpers (gdown, requests) |
 | `dev` | pytest, ruff, pre-commit |
 | `docs` | sphinx, to build the documentation |
 
-Combine them as needed, e.g. `".[workflow,esm]"`. Training alone needs no extra:
+Combine them as needed, e.g. `".[workflow,plm]"`. Training alone needs no extra:
 `pip install -e .` gives you `pliers-train`.
 
 ### Check the install

@@ -10,7 +10,7 @@ from ..other import MLP
 class VectorEncoder(nn.Module):
     r"""Encoder for entities that are a single feature vector rather than a graph.
 
-    This is what the ``esm`` protein featurisation produces: ``prot_esm.py`` writes one
+    This is what the ``esm`` protein featurisation produces: ``prot_plm.py`` writes one
     mean-pooled ESM-1b representation of shape ``(1, 1280)`` per protein, with no
     ``edge_index`` at all. :class:`~pliers.layers.encoder.GraphEncoder` dereferences
     ``data["edge_index"]`` unconditionally, so it cannot consume that input - which is

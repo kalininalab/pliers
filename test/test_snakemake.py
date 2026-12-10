@@ -44,21 +44,21 @@ class TestSnakeMake:
     def test_features(self, features: str, snakemake_config: dict, tmpdir_factory: str):
         """Test the graph creation methods.
 
-        ``esm`` is covered separately by :meth:`test_features_esm`, which needs the
-        optional ``fair-esm`` dependency and downloads a 650M-parameter checkpoint.
+        ``plm`` is covered separately by :meth:`test_features_plm`, which needs the
+        optional ``transformers`` dependency and downloads a checkpoint.
         """
         snakemake_config["prots"]["features"]["method"] = features
         run_snakemake(snakemake_config, tmpdir_factory)
 
-    @pytest.mark.gpu
-    def test_features_esm(self, snakemake_config: dict, tmpdir_factory: str):
-        """The ESM featurisation, end to end.
+    @pytest.mark.parametrize("method", ["plm", "esm"])
+    def test_features_plm(self, method: str, snakemake_config: dict, tmpdir_factory: str):
+        """The protein-language-model featurisation, end to end, on a small public model.
 
-        Re-enabled after being commented out: the old version set ``only_prots``,
-        a key that no longer exists and that the schema now rejects outright.
+        ``esm`` is the deprecated alias and must run the same rule.
         """
-        pytest.importorskip("esm", reason="needs the optional `esm` extra: uv sync --extra esm")
-        snakemake_config["prots"]["features"]["method"] = "esm"
+        pytest.importorskip("transformers", reason="needs the optional `plm` extra: uv sync --extra plm")
+        snakemake_config["prots"]["features"]["method"] = method
+        snakemake_config["prots"]["features"]["plm"] = {"model_id": "facebook/esm2_t6_8M_UR50D", "device": "cpu"}
         run_snakemake(snakemake_config, tmpdir_factory)
 
     @pytest.mark.parametrize("node_feats", ["label", "onehot"])

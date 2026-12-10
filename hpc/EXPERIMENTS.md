@@ -178,7 +178,7 @@ Notes:
 
 - The `cluster_target` splits run MMseqs2 over every target and dominate the wall clock;
   BindingDB_Kd's is the longest job in the phase.
-- `davis_esm` downloads ESM-1b weights into `$(root)/cache/torch` on first run.
+- `davis_esm` downloads ESM-1b weights into `$(root)/cache/hf` on first run.
 - `run_snakemake.py` exits non-zero listing the runs that failed, so a sweep cannot
   "finish" with half its datasets missing. **Check the exit status**, not just that the
   job left the queue.
@@ -206,7 +206,7 @@ python workflow/scripts/dataset_index.py 'datasets/*/results/prepare_all/*.pkl' 
 ```
 
 Also, for Phase 5: **grep the `davis_esm` job log for the truncation count** that
-`prot_esm.py` prints. ESM-1b's context is 1022 residues while the structure arm uses the
+`prot_plm.py` prints. ESM-1b's context is 1022 residues while the structure arm uses the
 whole chain, so that number is a confound in the comparison the two arms exist to make and
 belongs in the write-up.
 

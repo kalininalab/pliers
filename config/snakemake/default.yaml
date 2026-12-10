@@ -10,7 +10,7 @@ prots:
     plddt:
       threshold: 70
   features:
-    method: distance # distance or esm
+    method: distance # distance or plm (esm is a deprecated alias for plm)
     distance:
       threshold: 7
     node_feats: label # label or onehot

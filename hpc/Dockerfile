@@ -47,7 +47,7 @@ COPY pyproject.toml README.md LICENSE /src/
 COPY pliers/version.py /src/pliers/version.py
 RUN uv venv --python 3.12 /opt/venv \
     && uv pip install --no-cache --torch-backend=cu129 \
-        -r /src/pyproject.toml --extra workflow --extra esm \
+        -r /src/pyproject.toml --extra workflow --extra plm \
     && rm -rf /src
 
 # Replaces the console script that `uv pip install -e .` would normally provide. The

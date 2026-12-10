@@ -81,7 +81,7 @@ rename also carries the old `prot_drug_max_*` keys and is quickest to regenerate
 ## 2. Build the environment
 
 ```sh
-uv sync --locked --extra workflow        # add --extra esm for the ESM-1b arm
+uv sync --locked --extra workflow        # add --extra plm for the protein-language-model arm
 ```
 
 `uv.lock` is the pinned environment and `uv lock --check` verifies it against
@@ -255,7 +255,7 @@ the weakest provenance link in the submission.
   names already hashed the seed and are unaffected, including the
   `nlpncnndlwr_83288203.pkl` that Supplementary File 2 cites.
 - **Fetched at run time, not pinned:** the TDC tables, AlphaFold models, the ESM-1b
-  checkpoint, MMseqs2 (`mmseqs.com/latest`), the base CUDA image, and OPM 5TVN for
+  checkpoint (since the move to HuggingFace `transformers`, `facebook/esm1b_t33_650M_UR50S`), MMseqs2 (`mmseqs.com/latest`), the base CUDA image, and OPM 5TVN for
   Figure 1. The container was pinned only by the floating tag `:latest`; no digest was
   recorded.
 - **The derived split and cluster files are not archived.** They are in neither

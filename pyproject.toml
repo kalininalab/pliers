@@ -50,7 +50,8 @@ dependencies = [
 
 [project.optional-dependencies]
 workflow = ["snakemake>=9", "pulp>=2.8", "jsonschema>=4.23", "joblib>=1.4", "biotite>=1.4,<2"]
-esm = ["fair-esm>=2.0"]
+# sentencepiece and protobuf load the ProtT5 tokenizer; its protobuf code needs >=7.36.1.
+plm = ["transformers>=4.46", "sentencepiece>=0.2.1", "protobuf>=7.36.1"]
 # NOTE: the dataset downloader (workflow/scripts/get_datasets.py) needs PyTDC,
 # which pins numpy<2 and cannot share an environment with modern torch.
 # It declares its own deps inline (PEP 723): `uv run workflow/scripts/get_datasets.py`.

@@ -7,6 +7,7 @@ import biotite.structure as struc
 import numpy as np
 import pandas as pd
 import pytest
+import torch
 from cluster import cluster_drugs, dedup_sequences, dedup_smiles, parse_mmseqs_clusters, write_fasta
 from distance_based import Structure, encode_residue
 from encd import encd
@@ -17,6 +18,16 @@ from parse_structs import (
     read_structure,
     select_plddt,
     write_structure,
+)
+from prot_plm import (
+    batches,
+    max_residues,
+    needs_space_join,
+    pool,
+    position_offset,
+    prepare_text,
+    tokenization_is_sane,
+    truncation_report,
 )
 from split_data import GROUP_COL, add_group_column, allocation_pattern, split_groups, split_random
 from utils import get_type, onehot_encode
@@ -438,21 +449,161 @@ class TestDedupSmiles:
         assert set(dedup_smiles(ids)) == set(ids)
 
 
-class TestEsmTruncation:
-    """ESM-1b's context stops at 1022 residues and the pipeline cut longer chains
-    silently. The structure arm uses the whole chain, so in the comparison the two arms
-    are meant to make, a truncated protein is a confound that has to be disclosed."""
-
-    @staticmethod
-    def _report(sequences):
-        # Imported lazily: prot_esm pulls in fair-esm, an optional extra.
-        pytest.importorskip("esm")
-        from prot_esm import truncation_report
-
-        return truncation_report(sequences)
+class TestPlmTruncation:
+    """A model's context stops somewhere (1022 residues for ESM-1b) and the pipeline cut
+    longer chains silently. The structure arm uses the whole chain, so in the comparison
+    the two arms are meant to make, a truncated protein is a confound that has to be
+    disclosed."""
 
     def test_short_sequences_are_untouched(self):
-        assert self._report({"a": "M" * 100, "b": "M" * 1022}) == (0, 0)
+        assert truncation_report({"a": "M" * 100, "b": "M" * 1022}, 1022) == (0, 0)
 
     def test_counts_and_worst_excess_are_reported(self):
-        assert self._report({"a": "M" * 1522, "b": "M" * 1100, "c": "M" * 10}) == (2, 500)
+        assert truncation_report({"a": "M" * 1522, "b": "M" * 1100, "c": "M" * 10}, 1022) == (2, 500)
+
+    def test_the_limit_is_the_models_not_a_constant(self):
+        assert truncation_report({"a": "M" * 600, "b": "M" * 400}, 510) == (1, 90)
+
+    def test_a_model_without_a_limit_truncates_nothing(self):
+        assert truncation_report({"a": "M" * 100_000}, None) == (0, 0)
+
+
+class TestPlmLimit:
+    """The values below are what the real checkpoints report, not what one would hope for:
+    the ESM tokenizers say `int(1e30)`, so the limit has to come from the config."""
+
+    PLACEHOLDER = int(1e30)
+
+    def test_esm1b_resolves_to_the_number_the_pipeline_always_used(self):
+        assert max_residues(self.PLACEHOLDER, 1026, 2, position_offset=position_offset("esm", 1)) == 1022
+
+    def test_esm2_is_cut_where_it_was_trained(self):
+        assert max_residues(self.PLACEHOLDER, 1026, 2, position_offset=position_offset("esm", 1)) == 1022
+
+    def test_forgetting_the_offset_gives_a_limit_that_crashes(self):
+        """Documents the bug this guards against: 1024 residues is 1026 tokens, one past the end."""
+        assert max_residues(self.PLACEHOLDER, 1026, 2) == 1024
+
+    def test_bert_has_no_offset(self):
+        assert position_offset("bert", 0) == 0
+        assert max_residues(512, 512, 2) == 510
+
+    def test_the_tighter_of_tokenizer_and_config_wins(self):
+        assert max_residues(512, 1026, 2) == 510
+
+    def test_the_huggingface_placeholder_means_no_limit(self):
+        # ProtT5: relative positions, so the tokenizer reports int(1e30) and the config has no limit.
+        assert max_residues(self.PLACEHOLDER, None, 1) is None
+
+    def test_override_wins(self):
+        assert max_residues(self.PLACEHOLDER, 1026, 2, override=300) == 300
+
+    def test_the_limit_is_exactly_what_a_model_can_run(self):
+        """The property that matters, against a real (tiny, random) ESM-1b-shaped model:
+        the computed limit runs, one residue more does not."""
+        pytest.importorskip("transformers")
+        from transformers import EsmConfig, EsmModel
+
+        config = EsmConfig(
+            vocab_size=33,
+            hidden_size=32,
+            num_hidden_layers=1,
+            num_attention_heads=2,
+            intermediate_size=64,
+            max_position_embeddings=1026,
+            pad_token_id=1,
+            position_embedding_type="absolute",
+        )
+        model = EsmModel(config).eval()
+        limit = max_residues(
+            self.PLACEHOLDER,
+            config.max_position_embeddings,
+            2,
+            position_offset=position_offset("esm", config.pad_token_id),
+        )
+
+        def run(n_residues):
+            ids = torch.full((1, n_residues + 2), 5)
+            with torch.no_grad():
+                model(input_ids=ids, attention_mask=torch.ones_like(ids))
+
+        run(limit)
+        with pytest.raises(IndexError):
+            run(limit + 1)
+
+
+class TestPlmPool:
+    """Mean over residue positions only; cls, eos and padding must not leak in."""
+
+    # One sequence, five positions: cls, three residues, eos. Each position is a distinct
+    # constant vector so a wrong mask changes the answer.
+    hidden = torch.tensor([[[100.0, 100.0], [1.0, 2.0], [3.0, 4.0], [5.0, 6.0], [-100.0, -100.0]]])
+    special = torch.tensor([[1, 0, 0, 0, 1]])
+
+    def test_pools_exactly_the_residue_rows(self):
+        out = pool(self.hidden, torch.ones(1, 5, dtype=torch.long), self.special)
+        assert torch.allclose(out, torch.tensor([[3.0, 4.0]]))
+
+    def test_differs_from_the_naive_mean(self):
+        naive = self.hidden.mean(dim=1)
+        out = pool(self.hidden, torch.ones(1, 5, dtype=torch.long), self.special)
+        assert not torch.allclose(out, naive)
+
+    def test_padding_is_excluded(self):
+        padded = torch.cat([self.hidden, torch.full((1, 3, 2), 1e6)], dim=1)
+        mask = torch.tensor([[1, 1, 1, 1, 1, 0, 0, 0]])
+        special = torch.tensor([[1, 0, 0, 0, 1, 1, 1, 1]])
+        assert torch.allclose(pool(padded, mask, special), torch.tensor([[3.0, 4.0]]))
+
+    def test_a_sequence_with_no_residues_is_an_error(self):
+        with pytest.raises(RuntimeError, match="no residue tokens"):
+            pool(self.hidden, torch.ones(1, 5, dtype=torch.long), torch.ones(1, 5, dtype=torch.long))
+
+
+class TestPlmTokenization:
+    class Stub:
+        """A tokenizer reduced to what ``tokenization_is_sane`` looks at."""
+
+        unk_token_id = 0
+
+        def __init__(self, per_residue: bool, needs_spaces: bool = False):
+            self.per_residue, self.needs_spaces = per_residue, needs_spaces
+
+        def __call__(self, text, add_special_tokens=False):
+            if self.needs_spaces and " " not in text:
+                return {"input_ids": [0]}  # the whole sequence is one [UNK]
+            n = len(text.replace(" ", "")) if self.per_residue else 1
+            return {"input_ids": list(range(1, n + 1))}
+
+    def test_per_residue_tokenizer_is_sane(self):
+        assert tokenization_is_sane(self.Stub(per_residue=True), space_join=False)
+
+    def test_prottrans_without_spaces_is_refused(self):
+        """The failure the guard exists for: finite, plausible vectors that mean nothing."""
+        assert not tokenization_is_sane(self.Stub(per_residue=True, needs_spaces=True), space_join=False)
+
+    def test_prottrans_with_spaces_is_accepted(self):
+        assert tokenization_is_sane(self.Stub(per_residue=True, needs_spaces=True), space_join=True)
+
+    def test_a_subword_tokenizer_is_refused(self):
+        assert not tokenization_is_sane(self.Stub(per_residue=False), space_join=False)
+
+    def test_space_join_by_family_and_override(self):
+        assert needs_space_join("t5") and needs_space_join("bert") and needs_space_join("albert")
+        assert not needs_space_join("esm")
+        assert needs_space_join("esm", True) and not needs_space_join("t5", False)
+
+    def test_prepare_text_spaces_residues_and_maps_rare_ones(self):
+        assert prepare_text("MKUZ", space_join=True) == "M K X X"
+        assert prepare_text("MKUZ", space_join=False) == "MKUZ"
+
+
+class TestPlmBatches:
+    def test_every_index_appears_once_and_batches_respect_the_budget(self):
+        lengths = [500, 10, 300, 20, 20, 800]
+        groups = batches(lengths, batch_tokens=1000)
+        assert sorted(i for g in groups for i in g) == list(range(len(lengths)))
+        assert all(len(g) * max(lengths[i] for i in g) <= 1000 or len(g) == 1 for g in groups)
+
+    def test_a_sequence_over_the_budget_gets_its_own_batch(self):
+        assert [5000] in [[[5000, 10, 10][i] for i in g] for g in batches([5000, 10, 10], 100)]

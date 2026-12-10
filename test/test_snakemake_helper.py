@@ -5,7 +5,7 @@ anything other than the config's *content* silently orphans previously built dat
 """
 
 import pytest
-from snakemake_helper import Namer
+from snakemake_helper import PLM_DEFAULTS, Namer, normalise_features
 
 
 @pytest.fixture
@@ -113,3 +113,44 @@ class TestHashCutoff:
         config = {"method": "random"}
         assert len(Namer(8)(config).split("_")[1]) == 8
         assert len(Namer(None)(config).split("_")[1]) == 32
+
+
+class TestNormaliseFeatures:
+    """The `esm` alias and the explicit `plm` form must name the same artifact, and the
+    structure arm must not be renamed by the existence of a `plm` option."""
+
+    @staticmethod
+    def _config(method, **plm):
+        features = {"method": method, "distance": {"threshold": 7}, "node_feats": "label", "edge_feats": "none"}
+        if plm:
+            features["plm"] = plm
+        return {"seed": 42, "prots": {"features": features}}
+
+    def test_alias_and_explicit_form_name_the_same_artifact(self):
+        with pytest.warns(DeprecationWarning):
+            alias = normalise_features(self._config("esm"))
+        explicit = normalise_features(self._config("plm"))
+        assert Namer(8)(alias["prots"]) == Namer(8)(explicit["prots"])
+
+    def test_the_alias_warns_and_means_the_default_model(self):
+        with pytest.warns(DeprecationWarning, match="deprecated"):
+            config = normalise_features(self._config("esm"))
+        assert config["prots"]["features"]["method"] == "plm"
+        assert config["prots"]["features"]["plm"]["model_id"] == "facebook/esm1b_t33_650M_UR50S"
+
+    def test_user_keys_win_and_the_rest_are_filled(self):
+        config = normalise_features(self._config("plm", model_id="facebook/esm2_t6_8M_UR50D", layer=4))
+        plm = config["prots"]["features"]["plm"]
+        assert (plm["model_id"], plm["layer"]) == ("facebook/esm2_t6_8M_UR50D", 4)
+        assert plm["batch_tokens"] == PLM_DEFAULTS["batch_tokens"]
+
+    def test_a_different_model_is_a_different_artifact(self):
+        a = normalise_features(self._config("plm"))
+        b = normalise_features(self._config("plm", model_id="facebook/esm2_t6_8M_UR50D"))
+        assert Namer(8)(a["prots"]) != Namer(8)(b["prots"])
+
+    def test_the_structure_arm_is_untouched(self):
+        before = self._config("distance")
+        after = normalise_features(self._config("distance"))
+        assert after == before
+        assert Namer(8)(after["prots"]) == Namer(8)(before["prots"])

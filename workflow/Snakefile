@@ -1,5 +1,5 @@
 from snakemake.utils import validate
-from scripts.snakemake_helper import SnakemakeHelper
+from scripts.snakemake_helper import SnakemakeHelper, normalise_features
 import os
 import glob
 
@@ -8,6 +8,7 @@ configfile: "config/snakemake/default.yaml"
 
 
 validate(config, schema="schemas/config.schema.yaml")
+normalise_features(config)
 sh = SnakemakeHelper(config, 8)
 
 
