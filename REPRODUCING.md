@@ -43,7 +43,7 @@ You do not need all of it. Most claims in the paper can be checked from one data
 ```sh
 git clone https://github.com/kalininalab/pliers
 cd pliers
-git checkout v4.0.1
+git checkout v4.1.0
 ```
 
 v4.0.0 is the first release under the name PLIERS. The published runs were made on the
@@ -57,6 +57,10 @@ existed only in the paper repository or on cluster scratch.
 
 v4.0.1 adds the fixes in `CHANGELOG.md`, among them the biotite 2 breakage of `bsite` and
 `template` and a leakage check that compares clusters. Use it rather than v4.0.0.
+
+v4.1.0 replaces the `fair-esm` script of the sequence arm with HuggingFace `transformers`. The ESM-1b
+weights are the same but the embeddings are not bit-identical; check out v4.0.1 (extra `esm`) to run
+that arm through `fair-esm`.
 
 **The rename does not move any dataset.** Every configuration key, every configuration
 value, the `Drug_ID`/`Target_ID` table columns and the snakemake rule and output
@@ -81,7 +85,7 @@ rename also carries the old `prot_drug_max_*` keys and is quickest to regenerate
 ## 2. Build the environment
 
 ```sh
-uv sync --locked --extra workflow        # add --extra esm for the ESM-1b arm
+uv sync --locked --extra workflow        # add --extra plm for the ESM-1b arm
 ```
 
 `uv.lock` is the pinned environment and `uv lock --check` verifies it against

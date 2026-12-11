@@ -41,7 +41,8 @@ cd pliers
 
 `pip install pliers-bio` installs the model and `pliers-train`, enough to train on a
 dataset that has already been prepared. Building datasets needs the Snakemake pipeline,
-which only the clone has.
+which only the clone has. The `workflow` and `plm` extras install the libraries the pipeline
+uses, not the pipeline itself.
 
 ### With uv (recommended)
 
