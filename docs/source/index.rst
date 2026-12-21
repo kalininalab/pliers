@@ -1,15 +1,14 @@
-Welcome to PLIERS's documentation!
-====================================
+PLIERS documentation
+====================
 
-:github_url: https://github.com/kalininalab/pliers
+PLIERS - Protein-Ligand Interaction Evaluation, Representation and Splitting - is a
+collection of models and utilities focused on using residue-level protein contact graphs -
+one node per residue, edges between residues whose C-alpha atoms lie within a distance
+cutoff - for predicting protein–ligand interactions.
 
-PLIERS Documentation
-=====================
+Source code: https://github.com/kalininalab/pliers
 
-Welcome to PLIERS's documentation!
-This is a collection of various models and utilities that are focused on using residue-level
-protein contact graphs - one node per residue, edges between residues whose C-alpha atoms lie
-within a distance cutoff - for predicting protein–ligand interactions.
+Archived releases: https://doi.org/10.5281/zenodo.24586712
 
 
 
