@@ -5,8 +5,8 @@
 #   python run_snakemake.py config/snakemake/benchmark_splits_davis.yaml --threads 8
 #
 # IterDict expands the list below into one snakemake run per split, so this
-# produces five prepare_all pickles: random, cold-drug, cold-target (deduplicated),
-# and the two similarity-clustered cold splits.
+# produces seven prepare_all pickles: random, cold-drug, cold-target (deduplicated),
+# the two similarity-clustered cold splits, the scaffold split and the doubly-cold one.
 #
 # The cluster splits need MMseqs2. Locally, run_snakemake.py's `--conda true` default
 # builds workflow/envs/mmseqs.yaml on first use. Inside the HPC image pass
@@ -19,6 +19,8 @@ parse_dataset:
   unit: nM
   threshold: 100
 split_data:
-  # One factor at a time: no `cluster_both`, because clustering proteins and drugs
-  # simultaneously leaves ~(1-train-val)^2 of the interactions in test.
-  method: [random, drug, target, cluster_target, cluster_drug]
+  # `scaffold` holds out Bemis-Murcko cores; `cluster_both` holds out protein and ligand
+  # clusters at once, keeping only the diagonal blocks - roughly train^2 + val^2 + test^2
+  # of the interactions, so expect a much smaller test set, and a hard error if a split
+  # comes out empty.
+  method: [random, drug, target, cluster_target, cluster_drug, scaffold, cluster_both]

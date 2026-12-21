@@ -191,6 +191,56 @@ model closes. The floor is the strongest of the four baselines **per metric**, w
 makes BOSS a lower bound. On AUROC the strongest is always the protein–ligand average; on
 MCC it is usually the ligand-only prior, by a wide margin.
 
+## 5b. The stronger floors: similarity and intervals
+
+The label-only floor asks how much of a score comes from the dataset's composition. Two
+further questions need an explicit command, because neither runs as part of an ordinary
+build.
+
+**A similarity floor.** What is left once copying the label of a *similar* pair is allowed,
+with no learned representation. It needs an all-vs-all sequence search, which `prepare_all`
+does not depend on, so build it first:
+
+```sh
+snakemake --configfile <your config> prot_similarity --cores 8
+python -m pliers.models.pli.baseline.run report \
+    datasets/davis/results/split_data/<split name>.tsv \
+    --smiles datasets/davis/resources/lig.tsv \
+    --prot_similarity datasets/davis/results/prot_similarity/<cluster name>.tsv
+```
+
+With both paths given, the report gains a `similarity_knn` row beside the four label-only
+ones; without them it is exactly the old four, so the published JSONs are unchanged. A pair
+is weighted by protein identity times ligand Tanimoto and the top `k` (default 5) are
+averaged, which adapts to the split without special casing: in a cold-protein split only
+homologues contribute, in a doubly-cold split both factors fall.
+
+Identity here is `fident * alnlen / max(qlen, tlen)` — aligned identity scaled by coverage of
+the longer sequence, the same standard as the clustering rule's `-c 0.8 --cov-mode 0`.
+MMseqs reports `fident` over the alignment alone, so without that scaling a 30-residue exact
+match inside a 700-residue kinase would read as identity 1.0.
+
+**An interval on the floor.** The label-only baselines are deterministic, so `report` gives
+a single number set against a model's five-seed mean. `intervals` resamples the held-out
+pairs instead:
+
+```sh
+python -m pliers.models.pli.baseline.run intervals \
+    protein_ligand_max datasets/davis/results/split_data/<split name>.tsv --n 1000
+```
+
+```
+auc        0.843  [0.821, 0.864]
+```
+
+This is uncertainty over which pairs landed in the test set, not over the split draw or the
+training seed. It is exact rather than approximate: predictions are computed once and then
+resampled, since a baseline scores each pair independently of the others.
+
+A test block spanning only one protein cluster makes the floor a constant, and a constant
+predictor has AUROC exactly 0.5 with no spread. That is a property of the block, not of the
+baseline, and it is worth checking before reading an interval of width zero as precision.
+
 ## 6. Collect the results
 
 ```sh
