@@ -14,7 +14,10 @@ ROOT="${PLIERS_ROOT:-/scratch/chair_kalinina/$USER}"
 # ("gnutls_handshake() failed"), so an HTTPS clone works once at best and can never be
 # pulled again. git@ works from a key in ~/.ssh with no agent forwarding.
 REPO_URL="${PLIERS_REPO_URL:-git@github.com:kalininalab/pliers.git}"
-BRANCH="${PLIERS_BRANCH:-hpc}"
+# `main`: unlike ProtPreTrain, whose cluster files live on a separate `hpc` branch,
+# this repository keeps hpc/ on the default branch. Defaulting to `hpc` here made the
+# documented bootstrap fail outright with "Remote branch hpc not found".
+BRANCH="${PLIERS_BRANCH:-main}"
 
 mkdir -p "$ROOT"/{datasets,tb_logs,cache,runlogs}
 
