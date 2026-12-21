@@ -99,6 +99,9 @@ class TestSnakeMake:
         [
             ("target", "Target_ID", None),
             ("drug", "Drug_ID", None),
+            # Scaffold grouping is checked per molecule here; that Bemis-Murcko cores
+            # themselves do not span splits is covered by TestScaffoldGroups.
+            ("scaffold", "Drug_ID", None),
             ("cluster_target", "Target_ID", "cluster_prots"),
             ("cluster_drug", "Drug_ID", "cluster_drugs"),
         ],
@@ -135,6 +138,27 @@ class TestSnakeMake:
             assert groups.notna().all(), "an interaction has no cluster"
         splits_per_group = inter.assign(group=groups).groupby("group")["split"].nunique()
         assert (splits_per_group == 1).all(), f"groups in several splits:\n{splits_per_group[splits_per_group > 1]}"
+
+    def test_prot_similarity(self, snakemake_config: dict, tmpdir_factory: str):
+        """The all-vs-all identity table the similarity baseline reads.
+
+        Built only as far as `prot_similarity`, which is not an input of `prepare_all`:
+        the search costs an MMseqs2 run that an ordinary build has no use for.
+        """
+        root = run_snakemake(snakemake_config, tmpdir_factory, targets=["prot_similarity"])
+        # The search's own .m8, .log and tmp dir land beside the table, as they do for
+        # cluster_prots, so the one result has to be picked out rather than assumed.
+        results = [p for p in sorted((root / "results" / "prot_similarity").glob("*.tsv"))]
+        assert len(results) == 1, f"expected one identity table, got {results}"
+        table = pd.read_csv(results[0], sep="\t")
+
+        assert not table.empty, "no protein pair aligned"
+        assert table["identity"].between(0, 1).all(), "identity outside [0, 1]"
+        # One row per unordered pair, and every protein aligned to itself.
+        pairs = set(zip(table["Target_ID_1"], table["Target_ID_2"], strict=True))
+        assert not {(b, a) for a, b in pairs if a != b} & pairs, "both directions kept"
+        self_hits = table[table["Target_ID_1"] == table["Target_ID_2"]]
+        assert (self_hits["identity"] == 1.0).all(), "a protein is not identical to itself"
 
     @pytest.mark.parametrize("log", [True, False])
     def test_task_reg(self, log: bool, snakemake_config: dict, tmpdir_factory: str):

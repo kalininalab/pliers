@@ -60,6 +60,67 @@ def dedup_smiles(smiles: dict[str, str]) -> dict[str, str]:
     return {id_: members[0] for members in groups.values() for id_ in members}
 
 
+def parse_mmseqs_identity(path: str, mapping: dict[str, str]) -> dict[tuple[str, str], float]:
+    """Read an MMseqs2 search table into ``(id_a, id_b) -> sequence identity``.
+
+    Identity is the aligned identity scaled by the coverage of the *longer* sequence,
+    ``fident * alnlen / max(qlen, tlen)``. MMseqs reports ``fident`` over the alignment
+    alone, so a 30-residue exact match inside a 700-residue kinase would otherwise read
+    as identity 1.0. Scaling by the longer length is the same convention as the
+    clustering rule's ``-c 0.8 --cov-mode 0``, which demands coverage of both sequences.
+
+    The table is symmetrised by taking the larger of the two directions, since a search
+    can align A against B and not the reverse. Pairs absent from the table are absent
+    here too: a caller treats a missing pair as similarity 0, which is what MMseqs
+    failing to align them means.
+
+    Expects ``--format-output query,target,fident,alnlen,qlen,tlen``.
+    """
+    identities: dict[tuple[str, str], float] = {}
+    with open(path) as handle:
+        for line in handle:
+            if not line.strip():
+                continue
+            query, target, fident, alnlen, qlen, tlen = line.rstrip("\n").split("\t")[:6]
+            a, b = mapping[query], mapping[target]
+            value = float(fident) * int(alnlen) / max(int(qlen), int(tlen))
+            key = (a, b) if a <= b else (b, a)
+            identities[key] = max(identities.get(key, 0.0), min(value, 1.0))
+    print(f"{len(identities)} aligned protein pairs", file=sys.stderr)
+    return identities
+
+
+def scaffold_groups(smiles: dict[str, str]) -> dict[str, str]:
+    """Map each drug ID to a representative of its Bemis-Murcko scaffold.
+
+    The ligand-side convention in cheminformatics benchmarks, and a different question
+    from the ECFP4 sphere-exclusion clustering used by ``cluster_drug``: sphere
+    exclusion asks whether two molecules are similar overall, a scaffold split asks
+    whether the test set contains a core the model has never been trained on. Two
+    molecules with the same scaffold can be far apart in fingerprint space and vice
+    versa, so the two splits are not substitutes.
+
+    Molecules with no ring system share the empty scaffold and therefore one group.
+    That is deliberate: they cannot be shown to have *different* cores, so keeping them
+    together is the choice that cannot leak, even though it can make one large group.
+    An unparseable molecule gets its own group, as in :func:`dedup_smiles`.
+    """
+    from rdkit import Chem, RDLogger
+    from rdkit.Chem.Scaffolds import MurckoScaffold
+
+    RDLogger.DisableLog("rdApp.*")
+    groups: dict[str, list[str]] = {}
+    for id_ in sorted(smiles):
+        mol = Chem.MolFromSmiles(smiles[id_])
+        if mol is None:
+            key = f"\0unparseable:{id_}"
+        else:
+            key = MurckoScaffold.MurckoScaffoldSmiles(mol=mol) or "\0acyclic"
+        groups.setdefault(key, []).append(id_)
+    print(f"{len(smiles)} molecules -> {len(groups)} Bemis-Murcko scaffolds", file=sys.stderr)
+    return {id_: members[0] for members in groups.values() for id_ in members}
+
+
 def _fingerprints(smiles: dict[str, str], radius: int = 2, n_bits: int = 2048):
     """ECFP4 fingerprints, in a stable ID order.
 

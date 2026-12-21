@@ -8,7 +8,15 @@ import numpy as np
 import pandas as pd
 import pytest
 import torch
-from cluster import cluster_drugs, dedup_sequences, dedup_smiles, parse_mmseqs_clusters, write_fasta
+from cluster import (
+    cluster_drugs,
+    dedup_sequences,
+    dedup_smiles,
+    parse_mmseqs_clusters,
+    parse_mmseqs_identity,
+    scaffold_groups,
+    write_fasta,
+)
 from distance_based import Structure, encode_residue
 from encd import encd
 from parse_structs import (
@@ -29,7 +37,14 @@ from prot_plm import (
     tokenization_is_sane,
     truncation_report,
 )
-from split_data import GROUP_COL, add_group_column, allocation_pattern, split_groups, split_random
+from split_data import (
+    GROUP_COL,
+    add_group_column,
+    allocation_pattern,
+    split_blocks,
+    split_groups,
+    split_random,
+)
 from utils import get_type, onehot_encode
 
 
@@ -223,6 +238,50 @@ class TestMmseqsIO:
             parse_mmseqs_clusters(str(clusters), mapping)
 
 
+class TestMmseqsIdentity:
+    """The all-vs-all table behind the similarity baseline. MMseqs reports identity over
+    the alignment only, so coverage has to be folded in or a local hit reads as 1.0."""
+
+    MAPPING = {"s0": "P1", "s1": "P2", "s2": "P3"}
+
+    def _write(self, tmp_path, rows):
+        path = tmp_path / "search.m8"
+        path.write_text("".join("\t".join(str(f) for f in row) + "\n" for row in rows))
+        return str(path)
+
+    def test_full_length_exact_match_is_one(self, tmp_path):
+        path = self._write(tmp_path, [("s0", "s1", 1.0, 100, 100, 100)])
+        assert parse_mmseqs_identity(path, self.MAPPING)[("P1", "P2")] == 1.0
+
+    def test_a_local_hit_is_scaled_by_coverage(self, tmp_path):
+        """A 30-residue exact match inside two 700-residue kinases is not identity 1."""
+        path = self._write(tmp_path, [("s0", "s1", 1.0, 30, 700, 700)])
+        assert parse_mmseqs_identity(path, self.MAPPING)[("P1", "P2")] == pytest.approx(30 / 700)
+
+    def test_the_longer_sequence_sets_the_denominator(self, tmp_path):
+        """Matching a short protein entirely against a long one is partial coverage, the
+        same standard as the clustering rule's `-c 0.8 --cov-mode 0`."""
+        path = self._write(tmp_path, [("s0", "s1", 1.0, 100, 100, 500)])
+        assert parse_mmseqs_identity(path, self.MAPPING)[("P1", "P2")] == pytest.approx(0.2)
+
+    def test_the_table_is_symmetrised_upwards(self, tmp_path):
+        """A search can align A to B and not the reverse, or score the two differently."""
+        path = self._write(tmp_path, [("s0", "s1", 0.5, 100, 100, 100), ("s1", "s0", 0.8, 100, 100, 100)])
+        identities = parse_mmseqs_identity(path, self.MAPPING)
+        assert identities[("P1", "P2")] == 0.8
+        assert ("P2", "P1") not in identities
+
+    def test_an_unaligned_pair_is_absent(self, tmp_path):
+        """Absent, not zero: the caller decides what a missing alignment means."""
+        path = self._write(tmp_path, [("s0", "s1", 1.0, 100, 100, 100)])
+        assert ("P1", "P3") not in parse_mmseqs_identity(path, self.MAPPING)
+
+    def test_blank_lines_are_skipped(self, tmp_path):
+        path = tmp_path / "search.m8"
+        path.write_text("s0\ts1\t1.0\t100\t100\t100\n\n")
+        assert len(parse_mmseqs_identity(str(path), self.MAPPING)) == 1
+
+
 class TestGroupedSplit:
     """W5/W6 reduce to: attach a grouping column, then split on it. `split_groups`
     already accepts any column, so nothing about the split itself changes."""
@@ -256,6 +315,54 @@ class TestGroupedSplit:
     def test_all_three_splits_are_populated(self, inter, assignment):
         out = split_groups(add_group_column(inter, "Target_ID", assignment), col_name=GROUP_COL)
         assert set(out["split"]) == {"train", "val", "test"}
+
+
+class TestDoublyColdSplit:
+    """`cluster_both`: both axes are held out at once and only the diagonal blocks of the
+    protein-cluster x ligand-cluster matrix survive."""
+
+    @pytest.fixture
+    def inter(self):
+        # A full 40 x 40 matrix, clustered pairwise into 20 groups per axis.
+        rows = [(f"T{i}", f"D{j}") for i in range(40) for j in range(40)]
+        return pd.DataFrame(rows, columns=["Target_ID", "Drug_ID"]).assign(Y=0)
+
+    @pytest.fixture
+    def prot_assignment(self):
+        return {f"T{i}": f"PC{i // 2}" for i in range(40)}
+
+    @pytest.fixture
+    def drug_assignment(self):
+        return {f"D{j}": f"DC{j // 2}" for j in range(40)}
+
+    @pytest.fixture
+    def out(self, inter, prot_assignment, drug_assignment):
+        np.random.seed(0)
+        return split_blocks(inter, prot_assignment, drug_assignment)
+
+    def test_no_cluster_on_either_axis_spans_two_splits(self, out, prot_assignment, drug_assignment):
+        """The guarantee the doubly-cold split exists to provide: a test pair shares
+        neither its protein cluster nor its ligand cluster with any other split."""
+        for axis, assignment in (("Target_ID", prot_assignment), ("Drug_ID", drug_assignment)):
+            clusters = out.assign(_c=out[axis].map(assignment)).groupby("_c")["split"].nunique()
+            assert (clusters == 1).all(), f"a {axis} cluster spans two splits"
+
+    def test_only_diagonal_blocks_survive(self, out, inter):
+        """Off-diagonal pairs are dropped, not reassigned, so roughly
+        train^2 + val^2 + test^2 of the interactions remain."""
+        assert len(out) < len(inter)
+        assert 0.4 < len(out) / len(inter) < 0.7
+
+    def test_group_column_names_the_block(self, out):
+        assert out[GROUP_COL].str.match(r"^PC\d+\|DC\d+$").all()
+
+    def test_an_empty_split_raises(self):
+        """Two clusters per axis cannot fill three splits, and a silently missing test
+        set is worse than a crash."""
+        rows = [(f"T{i}", f"D{j}") for i in range(2) for j in range(2)]
+        inter = pd.DataFrame(rows, columns=["Target_ID", "Drug_ID"]).assign(Y=0)
+        with pytest.raises(ValueError, match="empty"):
+            split_blocks(inter, {"T0": "PC0", "T1": "PC1"}, {"D0": "DC0", "D1": "DC1"})
 
 
 class TestParseStructs:
@@ -447,6 +554,39 @@ class TestDedupSmiles:
     def test_nothing_is_dropped(self):
         ids = {"A": "CCO", "B": "OCC", "X": "!!!", "C": "c1ccccc1"}
         assert set(dedup_smiles(ids)) == set(ids)
+
+
+class TestScaffoldGroups:
+    """Bemis-Murcko grouping for `method: scaffold`, which asks whether the test set
+    holds a core never seen in training - not whether its molecules are similar."""
+
+    def test_shared_core_shares_a_representative(self):
+        """Aspirin and salicylic acid both reduce to benzene; caffeine does not."""
+        groups = scaffold_groups(
+            {
+                "aspirin": "CC(=O)Oc1ccccc1C(=O)O",
+                "salicylic": "OC(=O)c1ccccc1O",
+                "caffeine": "Cn1c(=O)c2c(ncn2C)n(C)c1=O",
+            }
+        )
+        assert groups["aspirin"] == groups["salicylic"]
+        assert groups["caffeine"] != groups["aspirin"]
+
+    def test_acyclic_molecules_share_one_group(self):
+        """They have no core to differ in, so grouping them cannot leak a scaffold."""
+        groups = scaffold_groups({"A": "CCCCO", "B": "CC(=O)NCC", "ring": "c1ccccc1"})
+        assert groups["A"] == groups["B"]
+        assert groups["ring"] != groups["A"]
+
+    def test_unparseable_smiles_gets_its_own_group(self):
+        groups = scaffold_groups({"A": "c1ccccc1", "X": "not a molecule"})
+        assert groups["X"] == "X"
+
+    def test_representative_is_stable_and_nothing_is_dropped(self):
+        ids = {"B": "CC(=O)Oc1ccccc1C(=O)O", "A": "OC(=O)c1ccccc1O", "X": "!!!"}
+        groups = scaffold_groups(ids)
+        assert set(groups) == set(ids)
+        assert groups["B"] == "A"
 
 
 class TestPlmTruncation:

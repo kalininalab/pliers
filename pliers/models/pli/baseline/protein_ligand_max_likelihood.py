@@ -7,7 +7,7 @@ from .base_baseline import BaseBaseline
 class ProteinLigandMax(BaseBaseline):
     """Take the average of the ligand and protein labels."""
 
-    def __init__(self, which: str = "both", prob: bool = False, task: str = "class"):
+    def __init__(self, which: str = "both", prob: bool = False, task: str = "class", **kwargs):
         super().__init__(prob, task)
         self.which = which
 

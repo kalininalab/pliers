@@ -115,6 +115,65 @@ def add_group_column(inter: pd.DataFrame, id_col: str, assignment: dict) -> pd.D
     return inter
 
 
+def split_blocks(
+    inter: pd.DataFrame,
+    prot_assignment: dict,
+    drug_assignment: dict,
+    train_frac: float = 0.7,
+    val_frac: float = 0.2,
+) -> pd.DataFrame:
+    """Doubly-cold split: hold out protein clusters and ligand clusters at the same time.
+
+    Each axis is allocated by ``split_groups`` independently, and then only the diagonal
+    blocks are kept: an interaction survives when its protein cluster and its ligand
+    cluster landed in the same split. The off-diagonal blocks - a training protein
+    measured against a test ligand, say - are dropped rather than reassigned, and that
+    is the whole point: a test pair then shares neither its protein nor its ligand, nor
+    a close relative of either, with anything in training.
+
+    The cost is inherent to the protocol rather than a defect of this implementation:
+    only about ``train^2 + val^2 + (1 - train - val)^2`` of the interactions survive, so
+    the default 70/20/10 keeps roughly half the data and leaves about 1% of it in test.
+    The retained counts are printed, and an empty split raises rather than passing a
+    silently unusable dataset downstream.
+
+    Args:
+        inter (pd.DataFrame): interaction DataFrame
+        prot_assignment (dict): Target_ID -> protein cluster
+        drug_assignment (dict): Drug_ID -> ligand cluster
+        train_frac (float): share of each axis allocated to training
+        val_frac (float): share of each axis allocated to validation
+
+    Returns:
+        pd.DataFrame: the surviving interactions, with 'split' and a combined group column
+    """
+    fracs = {"train_frac": train_frac, "val_frac": val_frac}
+    by_prot = split_groups(add_group_column(inter, "Target_ID", prot_assignment), col_name=GROUP_COL, **fracs)
+    by_drug = split_groups(add_group_column(inter, "Drug_ID", drug_assignment), col_name=GROUP_COL, **fracs)
+
+    prot_split, drug_split = by_prot["split"].to_numpy(), by_drug["split"].to_numpy()
+    out = inter.copy()
+    out["split"] = prot_split
+    # Both cluster ids, so a downstream leakage check can still see which block a pair
+    # came from; for this method the block, not the single entity, is the split unit.
+    out[GROUP_COL] = by_prot[GROUP_COL].astype(str).to_numpy() + "|" + by_drug[GROUP_COL].astype(str).to_numpy()
+    out = out[prot_split == drug_split]
+
+    counts = out["split"].value_counts()
+    print(
+        f"doubly-cold: kept {len(out)}/{len(inter)} interactions "
+        f"({len(out) / max(len(inter), 1):.1%}); " + ", ".join(f"{name} {n}" for name, n in counts.items())
+    )
+    missing = {"train", "val", "test"} - set(counts.index)
+    if missing:
+        raise ValueError(
+            f"Doubly-cold split left the {'/'.join(sorted(missing))} split empty. Only the "
+            "diagonal blocks survive, so a dataset with few clusters on either axis can lose "
+            "a split entirely; lower split_data.train/val or use a one-sided cluster split."
+        )
+    return out
+
+
 def read_assignment(path: str, id_col: str) -> dict:
     """Read an ``ID<tab>cluster`` table written by one of the clustering rules."""
     return pd.read_csv(path, sep="\t", index_col=id_col)["cluster"].to_dict()
@@ -131,7 +190,7 @@ def read_smiles(path: str) -> dict:
 
 
 if __name__ == "__main__":
-    from cluster import dedup_sequences, dedup_smiles
+    from cluster import dedup_sequences, dedup_smiles, scaffold_groups
     from lightning.pytorch import seed_everything
 
     seed_everything(snakemake.config["seed"])
@@ -156,6 +215,18 @@ if __name__ == "__main__":
     elif method == "cluster_drug":
         assignment = read_assignment(snakemake.input.clusters, "Drug_ID")
         inter = split_groups(add_group_column(inter, "Drug_ID", assignment), col_name=GROUP_COL, **fracs)
+    elif method == "scaffold":
+        # Bemis-Murcko cores, computed here rather than by a clustering rule: it is a
+        # pure RDKit pass over the ligand table, with nothing to cache.
+        assignment = scaffold_groups(read_smiles(snakemake.input.smiles))
+        inter = split_groups(add_group_column(inter, "Drug_ID", assignment), col_name=GROUP_COL, **fracs)
+    elif method == "cluster_both":
+        inter = split_blocks(
+            inter,
+            read_assignment(snakemake.input.prot_clusters, "Target_ID"),
+            read_assignment(snakemake.input.drug_clusters, "Drug_ID"),
+            **fracs,
+        )
     elif method == "random":
         inter = split_random(inter, **fracs)
     else:

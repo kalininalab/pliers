@@ -119,15 +119,19 @@ properties:
     properties:
       method:
         type: string
-        enum: [random, target, drug, cluster_target, cluster_drug]
+        enum: [random, target, drug, scaffold, cluster_target, cluster_drug, cluster_both]
         description: >-
           'random' splits interactions; 'target'/'drug' are cold-entity splits on the
           raw ID, except that 'target' additionally merges exact duplicate sequences,
           which Davis and friends contain. 'cluster_target'/'cluster_drug' are cold
           splits on similarity clusters, so no test entity resembles a training one.
-          One factor at a time deliberately: clustering both sides at once leaves
-          roughly (1-train-val)^2 of the interactions in test, which is a different
-          and much harder experiment.
+          'scaffold' holds out Bemis-Murcko cores, the ligand-side convention, which
+          asks a different question from ECFP4 similarity.
+          'cluster_both' is the doubly-cold split: it clusters both sides at once and
+          keeps only the diagonal blocks, so a test pair shares neither entity with
+          training. That leaves roughly (1-train-val)^2 of the interactions in test and
+          train^2 in training, a different and much harder experiment, so the one-sided
+          splits remain the default comparison.
       cluster:
         type: object
         additionalProperties: false

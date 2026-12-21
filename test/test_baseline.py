@@ -113,3 +113,191 @@ class TestScore:
         path = tmp_path / "baseline.json"
         path.write_text(json.dumps(self.BASELINES))
         assert score({"auc": 0.887}, str(path)) == score({"auc": 0.887}, self.BASELINES)
+
+
+class TestSimilarityKNN:
+    """The similarity floor: what a model has to beat once copying the label of a
+    *similar* pair is allowed, not just the label statistics of the same entity."""
+
+    #: Two near-identical ligands (ethylbenzene / propylbenzene) and one unrelated
+    #: (glucose), so which ligand is the nearest neighbour is not a matter of degree.
+    LIGANDS = {"L_near": "CCc1ccccc1", "L_query": "CCCc1ccccc1", "L_far": "OCC1OC(O)C(O)C(O)C1O"}
+
+    @pytest.fixture
+    def smiles(self, tmp_path):
+        path = tmp_path / "lig.tsv"
+        pd.DataFrame({"Drug_ID": list(self.LIGANDS), "Drug": list(self.LIGANDS.values())}).to_csv(
+            path, sep="\t", index=False
+        )
+        return str(path)
+
+    @pytest.fixture
+    def similarity(self, tmp_path):
+        """P1 and P1_homolog are 90% identical; P_far is in the table but aligns only
+        to itself, which is how MMseqs2 reports an unrelated protein."""
+        path = tmp_path / "sim.tsv"
+        pd.DataFrame(
+            {
+                "Target_ID_1": ["P1", "P1", "P1_homolog", "P_far"],
+                "Target_ID_2": ["P1", "P1_homolog", "P1_homolog", "P_far"],
+                "identity": [1.0, 0.9, 1.0, 1.0],
+            }
+        ).to_csv(path, sep="\t", index=False)
+        return str(path)
+
+    def _model(self, smiles, similarity, **kwargs):
+        from pliers.models.pli.baseline import SimilarityKNN
+
+        return SimilarityKNN(smiles=smiles, prot_similarity=similarity, **kwargs)
+
+    def test_nearest_pair_decides(self, smiles, similarity):
+        """Same protein, one similar and one dissimilar ligand: the similar one wins."""
+        train = pd.DataFrame({"Drug_ID": ["L_near", "L_far"], "Target_ID": ["P1", "P1"], "Y": [1.0, 0.0]})
+        model = self._model(smiles, similarity, k=1, task="reg")
+        model.fit(train)
+        assert model.predict_pair("P1", "L_query") == 1.0
+
+    def test_a_homologue_carries_an_unseen_protein(self, smiles, similarity):
+        """The cold-protein case: P1_homolog is not in training, but P1 is, so the floor
+        is not the label mean."""
+        train = pd.DataFrame({"Drug_ID": ["L_near", "L_far"], "Target_ID": ["P1", "P1"], "Y": [1.0, 0.0]})
+        model = self._model(smiles, similarity, k=1, task="reg")
+        model.fit(train)
+        assert model.predict_pair("P1_homolog", "L_query") == 1.0
+
+    def test_unknown_entity_falls_back_to_the_training_mean(self, smiles, similarity):
+        """An entity absent from the similarity tables must not match an arbitrary one."""
+        train = pd.DataFrame({"Drug_ID": ["L_near", "L_far"], "Target_ID": ["P1", "P1"], "Y": [1.0, 0.0]})
+        model = self._model(smiles, similarity, k=1, task="reg")
+        model.fit(train)
+        assert model.predict_pair("P_unknown", "L_query") == 0.5
+        assert model.predict_pair("P1", "L_unknown") == 0.5
+
+    def test_a_known_protein_with_no_homologue_in_training_falls_back(self, smiles, similarity):
+        """P_far is in the similarity table but aligns to nothing in training, so every
+        weight is zero: the honest answer is the prior, not some arbitrary neighbour.
+        The training labels are 1 and 0 so that the prior (0.5) cannot be mistaken for
+        a copied label."""
+        train = pd.DataFrame({"Drug_ID": ["L_near", "L_far"], "Target_ID": ["P1", "P1"], "Y": [1.0, 0.0]})
+        model = self._model(smiles, similarity, k=1, task="reg")
+        model.fit(train)
+        assert model.predict_pair("P_far", "L_query") == 0.5
+
+    def test_k_averages_more_than_one_neighbour(self, smiles, similarity):
+        train = pd.DataFrame({"Drug_ID": ["L_near", "L_far"], "Target_ID": ["P1", "P1"], "Y": [1.0, 0.0]})
+        one = self._model(smiles, similarity, k=1, task="reg")
+        two = self._model(smiles, similarity, k=2, task="reg")
+        one.fit(train)
+        two.fit(train)
+        assert one.predict_pair("P1", "L_query") == 1.0
+        assert 0.0 < two.predict_pair("P1", "L_query") < 1.0
+
+    def test_k_below_one_is_refused(self, smiles, similarity):
+        with pytest.raises(ValueError, match="at least 1"):
+            self._model(smiles, similarity, k=0)
+
+    def test_report_includes_the_similarity_floor_only_when_asked(self, smiles, similarity, tmp_path):
+        split = tmp_path / "split.tsv"
+        pd.DataFrame(
+            {
+                "Drug_ID": ["L_near", "L_far", "L_query", "L_near"],
+                "Target_ID": ["P1", "P1", "P1", "P1_homolog"],
+                "Y": [1, 0, 1, 0],
+                "split": ["train", "train", "test", "test"],
+            }
+        ).to_csv(split, sep="\t", index=False)
+        assert "similarity_knn" not in report(str(split))
+        with_sim = report(str(split), smiles=smiles, prot_similarity=similarity)
+        assert "similarity_knn" in with_sim
+        assert set(with_sim["similarity_knn"]) == set(with_sim["max"])
+
+
+class TestBootstrap:
+    """An interval on the floor, so a deterministic baseline is not compared against a
+    model's multi-seed mean with no error bar on one side."""
+
+    @pytest.fixture
+    def split_file(self, tmp_path):
+        """200 pairs over 10 proteins and 10 ligands.
+
+        The label leans on the protein (positive rate 0.7 for the first five, 0.3 for the
+        rest) but is not determined by it, so the floor is informative without being
+        perfect. A perfect floor would pin every metric at exactly 1.0 and no resampling
+        could move it, which says nothing about the interval.
+        """
+        rows = []
+        for p in range(10):
+            for d in range(10):
+                y = int((p < 5) != (d % 4 == 0))
+                for split in ("train", "test"):
+                    rows.append({"Drug_ID": f"D{d}", "Target_ID": f"P{p}", "Y": y, "split": split})
+        path = tmp_path / "split.tsv"
+        pd.DataFrame(rows).to_csv(path, sep="\t", index=False)
+        return str(path)
+
+    def test_interval_brackets_the_point_estimate(self, split_file):
+        from pliers.models.pli.baseline.run import intervals
+
+        scored = intervals("protein_ligand_max", split_file, n=200)
+        for metric, row in scored.items():
+            assert row["lo"] <= row["value"] <= row["hi"], metric
+
+    def test_the_same_seed_gives_the_same_interval(self, split_file):
+        from pliers.models.pli.baseline.run import intervals
+
+        assert intervals("protein_ligand_max", split_file, n=100, seed=1) == intervals(
+            "protein_ligand_max", split_file, n=100, seed=1
+        )
+
+    def test_a_different_seed_moves_it(self, split_file):
+        from pliers.models.pli.baseline.run import intervals
+
+        assert intervals("protein_ligand_max", split_file, n=100, seed=1) != intervals(
+            "protein_ligand_max", split_file, n=100, seed=2
+        )
+
+    def test_fewer_pairs_widen_it(self, split_file, tmp_path):
+        """The property that makes the interval worth reporting at all."""
+        from pliers.models.pli.baseline.run import intervals
+
+        wide = pd.read_csv(split_file, sep="\t")
+        held_out = wide[wide["split"] == "test"]
+        # Both protein groups, or the floor predicts one constant for the whole subset
+        # and AUROC is pinned at 0.5 with no spread for reasons that have nothing to do
+        # with sample size.
+        small = pd.concat(
+            [
+                wide[wide["split"] == "train"],
+                held_out[held_out["Target_ID"] == "P0"].head(6),
+                held_out[held_out["Target_ID"] == "P9"].head(6),
+            ]
+        )
+        path = tmp_path / "small.tsv"
+        small.to_csv(path, sep="\t", index=False)
+
+        big = intervals("protein_ligand_max", split_file, n=300)["auc"]
+        few = intervals("protein_ligand_max", str(path), n=300)["auc"]
+        assert (few["hi"] - few["lo"]) > (big["hi"] - big["lo"])
+
+    def test_an_empty_split_raises(self, split_file):
+        from pliers.models.pli.baseline import ProteinLigandMax
+
+        with pytest.raises(ValueError, match="No rows with split"):
+            ProteinLigandMax(task="class").bootstrap(split_file, split="val")
+
+    def test_a_single_class_test_set_raises(self, tmp_path):
+        """Every draw holds one class, so no draw has an AUROC; say so instead of
+        reporting an interval built from zeros."""
+        from pliers.models.pli.baseline import ProteinLigandMax
+
+        path = tmp_path / "one_class.tsv"
+        pd.DataFrame(
+            {
+                "Drug_ID": ["A", "B", "A", "B"],
+                "Target_ID": ["P1", "P1", "P2", "P2"],
+                "Y": [1, 1, 1, 1],
+                "split": ["train", "train", "test", "test"],
+            }
+        ).to_csv(path, sep="\t", index=False)
+        with pytest.raises(ValueError, match="No usable bootstrap draw"):
+            ProteinLigandMax(task="class").bootstrap(str(path), n=50)

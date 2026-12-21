@@ -40,8 +40,17 @@ class BaseBaseline:
         pearson, spearman and rm2 come out NaN and CI 0.5 - that is the honest answer.
         """
         pred = self.predict(test)
-        y_hat = torch.tensor(pred["pred"].values, dtype=torch.float)
-        y = torch.tensor(pred["Y"].values)
+        return self.metrics_from(pred["pred"].to_numpy(), pred["Y"].to_numpy())
+
+    def metrics_from(self, predictions, labels) -> dict:
+        """The metric set, from predictions and labels alone.
+
+        Split out of :meth:`test_metrics` so that :meth:`bootstrap` can resample scored
+        pairs without predicting them again: a baseline's prediction for a pair does not
+        depend on which other pairs were drawn.
+        """
+        y_hat = torch.tensor(predictions, dtype=torch.float)
+        y = torch.tensor(labels)
         if self.task == "reg":
             y = y.float()
             return dict(
@@ -64,6 +73,55 @@ class BaseBaseline:
         """Apply prediction to the whole test dataframe."""
         test["pred"] = test.apply(lambda x: self.predict_pair(x["Target_ID"], x["Drug_ID"]), axis=1)
         return test
+
+    def bootstrap(self, filename: str, split: str = "test", n: int = 1000, seed: int = 0) -> dict:
+        """Percentile intervals for every metric, resampling the held-out pairs.
+
+        The label-only baselines are deterministic, so :meth:`assess_dataset` reports a
+        standard deviation of 0 and a single number ends up compared against a model's
+        multi-seed mean. That comparison has no error bar on one side. Resampling the
+        held-out pairs supplies one: it answers how much of the floor is the particular
+        pairs that landed in this test set, which is the uncertainty that matters when a
+        split was drawn only once.
+
+        Predictions are computed once and then resampled, which is exact rather than an
+        approximation: a baseline scores each pair independently of the others.
+
+        Returns:
+            dict: ``{metric: {"value": v, "lo": l, "hi": h}}``, a 95% percentile interval.
+        """
+        dataset = pd.read_csv(filename, sep="\t")
+        train = dataset[dataset["split"] == "train"]
+        held_out = dataset[dataset["split"] == split]
+        if held_out.empty:
+            raise ValueError(f"No rows with split={split!r} in {filename}")
+
+        self.fit(train)
+        scored = self.predict(held_out.copy())
+        predictions = scored["pred"].to_numpy()
+        labels = scored["Y"].to_numpy()
+
+        rng = np.random.default_rng(seed)
+        draws = []
+        for _ in range(n):
+            idx = rng.integers(0, len(labels), len(labels))
+            # A draw holding one class cannot have an AUROC; skip it rather than let
+            # torchmetrics return a 0 that would drag the lower bound down.
+            if self.task == "class" and len(np.unique(labels[idx])) < 2:
+                continue
+            draws.append(self.metrics_from(predictions[idx], labels[idx]))
+        if not draws:
+            raise ValueError(f"No usable bootstrap draw from {len(labels)} {split} pairs; is one class empty?")
+
+        point = self.metrics_from(predictions, labels)
+        return {
+            metric: {
+                "value": value,
+                "lo": float(np.nanpercentile([d[metric] for d in draws], 2.5)),
+                "hi": float(np.nanpercentile([d[metric] for d in draws], 97.5)),
+            }
+            for metric, value in point.items()
+        }
 
     def assess_dataset(self, filename: str, split: str = "test", n_runs: int = 10) -> dict:
         """Assess the performance of the model on a dataset.

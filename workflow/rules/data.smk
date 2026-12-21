@@ -49,6 +49,38 @@ rule mmseqs_cluster:
         "--threads 1 -v 1 > {log} 2>&1"
 
 
+# All-vs-all identity, for the similarity baseline. Not an input of `prepare_all`:
+# it is built on request, so an ordinary run does not pay for the search.
+rule mmseqs_search:
+    input:
+        fasta=rules.prot_fasta.output.fasta,
+    output:
+        search=sh._target("prot_similarity", cluster_name + "_search.m8"),
+    params:
+        tmp=lambda w, output: output.search + "_tmp",
+    log:
+        sh._target("prot_similarity", cluster_name + "_search.log"),
+    conda:
+        "../envs/mmseqs.yaml"
+    shell:
+        # -e 10000 and --min-seq-id 0: a weak hit is still a similarity, and the
+        # baseline, not the search, decides what counts as close. --threads 1 for the
+        # same reproducibility reason as the clustering rule.
+        "mmseqs easy-search {input.fasta} {input.fasta} {output.search} {params.tmp} "
+        "--min-seq-id 0 -e 10000 --threads 1 -v 1 "
+        "--format-output query,target,fident,alnlen,qlen,tlen > {log} 2>&1"
+
+
+rule prot_similarity:
+    input:
+        search=rules.mmseqs_search.output.search,
+        mapping=rules.prot_fasta.output.mapping,
+    output:
+        similarity=sh._target("prot_similarity", cluster_name + ".tsv"),
+    script:
+        "../scripts/prot_similarity.py"
+
+
 rule cluster_prots:
     input:
         clusters=rules.mmseqs_cluster.output.clusters,
@@ -82,12 +114,17 @@ def split_inputs() -> dict:
         inputs["clusters"] = rules.cluster_prots.output.clusters
     elif method == "cluster_drug":
         inputs["clusters"] = rules.cluster_drugs.output.clusters
+    elif method == "cluster_both":
+        # Doubly cold: both clusterings, so both sides can be held out at once.
+        inputs["prot_clusters"] = rules.cluster_prots.output.clusters
+        inputs["drug_clusters"] = rules.cluster_drugs.output.clusters
     elif method == "target":
         # Sequences, for exact-duplicate deduplication. They are not in `inter`:
         # parse_dataset leaves only Drug_ID, Target_ID and Y.
         inputs["seqs"] = sh.tables["prot"]
-    elif method == "drug":
-        # SMILES, for the same deduplication on the ligand side.
+    elif method in ("drug", "scaffold"):
+        # SMILES, for the same deduplication on the ligand side, and for the
+        # Bemis-Murcko scaffolds that `scaffold` groups on.
         inputs["smiles"] = sh.tables["lig"]
     return inputs
 
