@@ -29,7 +29,8 @@ classifiers = [
     "Topic :: Scientific/Engineering :: Bio-Informatics",
 ]
 dependencies = [
-    "torch>=2.6",
+    # torch 2.16 removed torch.jit.script, which torch-geometric 2.8.1 calls at import.
+    "torch>=2.6,<2.16",
     "torch-geometric>=2.7",
     "lightning>=2.5",
     "torchmetrics>=1.7",
