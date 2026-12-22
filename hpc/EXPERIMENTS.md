@@ -160,9 +160,18 @@ that arm is built once.
 > intermediates in the same results tree, and snakemake locks its working directory. Eight
 > concurrent sweeps produced exactly one unexplained failure
 > (`ablation/drugfeat.yaml`, the `rich` variant); the identical config re-run on its own
-> exited 0 with all three variants. Submit the sweeps **grouped by dataset** - the three
-> `benchmark_splits_*` files touch three different trees and are safe together, while the
-> six `ablation/*` files all touch Davis and belong in one sequential job:
+> exited 0 with all three variants. **One sweep at a time per checkout — even the three
+> `benchmark_splits_*` files.** They write to three different dataset trees, but the
+> snakemake lock is per *checkout*: `.snakemake/locks/` is shared, so concurrent
+> invocations race on it whatever they build. Submitting all three together as cluster
+> 342651 (2026-12-22) failed exactly that way — Davis lost 1 of 7 runs and BindingDB_Kd 2
+> of 7, every one with
+> `FileNotFoundError: .../.snakemake/locks/0.input.lock`, while KIBA's 7 survived. Re-run
+> each failed config on its own and snakemake skips what is already built. Use separate
+> checkouts if you really need them in parallel.
+>
+> The six `ablation/*` files additionally all touch the Davis tree, so they belong in one
+> sequential job:
 >
 > ```bash
 > cat config/snakemake/ablation/*.yaml > /dev/null   # they all share source: davis
