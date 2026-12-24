@@ -18,7 +18,7 @@ abstract: >-
   cutoff - or as ESM-1b sequence embeddings, and ligands as molecular graphs, encoding
   both with graph neural networks. It ships a reproducible Snakemake pipeline that turns
   protein structures and interaction tables into ready-to-train graph datasets under
-  five split protocols, and scores every run against label-only baselines so that
+  seven split protocols, and scores every run against label-only baselines so that
   performance attributable to dataset composition is separated from the rest.
 keywords:
   - protein-ligand interaction
@@ -27,5 +27,5 @@ keywords:
   - structural bioinformatics
   - data leakage
 license: MIT
-version: 4.1.0
-date-released: 2026-12-11
+version: 4.2.0
+date-released: 2026-12-24

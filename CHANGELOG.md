@@ -1,5 +1,44 @@
 # CHANGELOG
 
+## [v4.2.0] - 2026-12-24
+
+### Fixed
+
+- **`pip install pliers-bio` was broken.** torch 2.16 removed `torch.jit.script`, which
+  torch-geometric 2.8.1 calls at import, so the install succeeded and `import pliers`
+  raised `AttributeError`. torch is now pinned `<2.16`. 4.1.0 and 4.0.1 declare an
+  unbounded `torch>=2.6` and cannot be installed; use this release.
+
+### Added
+
+- **The package ships the dataset workflow.** `workflow/` and `config/` are now in the
+  wheel, and `pliers-prepare` runs the packaged Snakemake workflow from any directory:
+  `pliers-prepare --configfile mine.yaml --cores 8`. `pip install "pliers-bio[workflow]"`
+  is therefore a complete install; before this release the package held only the training
+  half and building a dataset needed a clone. MMseqs2 is unchanged: Snakemake installs it
+  per rule, so clustered splits still need `conda` at run time.
+- **Two split protocols.** `split_data.method: scaffold` holds out Bemis-Murcko cores, and
+  `cluster_both` is the doubly-cold split, which clusters proteins and ligands at once and
+  keeps only the diagonal blocks, so a test pair shares neither entity, nor a close
+  relative of either, with training. It therefore discards roughly half the interactions.
+- **A similarity baseline**, `SimilarityKNN`: a test pair is predicted from the highest
+  weighted training pairs, the weight being protein sequence identity (all-against-all
+  MMseqs2, via the new `mmseqs_search` and `prot_similarity` rules) times ligand ECFP4
+  Tanimoto, falling back to the training mean where nothing aligns. One form covers every
+  protocol, so a cold-protein split is scored against homologues rather than labels alone.
+- **Bootstrap intervals on any baseline**, by resampling the held-out pairs, which
+  quantify how much of a floor is the particular pairs that landed in the test set.
+- The three `benchmark_splits_*` sweeps build all seven protocols.
+
+### Changed
+
+- `REPRODUCING.md` documents the new commands, and the README references the Zenodo
+  archive and no longer says the pipeline lives only in a clone.
+- CI installs the wheel it builds from outside the checkout, and a weekly job installs the
+  *published* package: neither can pass on a release that users cannot install.
+- `hpc/EXPERIMENTS.md`: the three benchmark sweeps must be run one per checkout. Snakemake
+  locks per checkout, so running them together loses jobs to a lock error.
+
 ## [v4.1.0] - 2026-12-11
 
 ### Changed
