@@ -7,6 +7,15 @@ authors:
     family-names: Senatorov
     email: ilya.senatorov@helmholtz-hips.de
     affiliation: Helmholtz Institute for Pharmaceutical Research Saarland
+    orcid: "https://orcid.org/0009-0003-9937-2970"
+  - given-names: Roman
+    family-names: Joeres
+    affiliation: Helmholtz Institute for Pharmaceutical Research Saarland
+    orcid: "https://orcid.org/0009-0000-2952-9395"
+  - given-names: Olga V.
+    family-names: Kalinina
+    affiliation: Helmholtz Institute for Pharmaceutical Research Saarland
+    orcid: "https://orcid.org/0000-0002-9445-477X"
 doi: 10.5281/zenodo.25079072
 repository-code: "https://github.com/kalininalab/pliers"
 url: "https://pliers-bio.readthedocs.io"
