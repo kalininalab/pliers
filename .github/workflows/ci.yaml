@@ -19,6 +19,7 @@ jobs:
           enable-cache: true
       - run: uvx ruff check .
       - run: uvx ruff format --check .
+      - run: uv lock --check
 
   test:
     runs-on: ubuntu-latest
@@ -60,7 +61,7 @@ jobs:
       - name: Create virtual environment
         run: uv venv
       - name: Install
-        run: uv pip install -e ".[dev,workflow]" --torch-backend=cpu
+        run: uv pip install -e ".[dev,workflow,plm]" --torch-backend=cpu
       - name: Pipeline integration tests
         shell: bash -el {0}
         run: uv run pytest -m "snakemake and not gpu"

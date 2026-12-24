@@ -43,7 +43,7 @@ You do not need all of it. Most claims in the paper can be checked from one data
 ```sh
 git clone https://github.com/kalininalab/pliers
 cd pliers
-git checkout v4.1.0
+git checkout v4.2.0
 ```
 
 v4.0.0 is the first release under the name PLIERS. The published runs were made on the
@@ -61,6 +61,9 @@ v4.0.1 adds the fixes in `CHANGELOG.md`, among them the biotite 2 breakage of `b
 v4.1.0 replaces the `fair-esm` script of the sequence arm with HuggingFace `transformers`. The ESM-1b
 weights are the same but the embeddings are not bit-identical; check out v4.0.1 (extra `esm`) to run
 that arm through `fair-esm`.
+
+v4.2.0 adds the scaffold and doubly-cold splits and the similarity floor of §5b, and pins torch below
+2.16, without which a fresh `pip install` of an earlier release fails at import.
 
 **The rename does not move any dataset.** Every configuration key, every configuration
 value, the `Drug_ID`/`Target_ID` table columns and the snakemake rule and output

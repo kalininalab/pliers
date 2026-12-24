@@ -35,8 +35,14 @@ first and pip will keep it:
     pip install -e ".[dev,workflow]"
 
 ``pip install pliers-bio`` installs the package from PyPI: the model and ``pliers-train``,
-enough to train on a dataset that has already been prepared. Building datasets needs the
-Snakemake pipeline and the configs, which only the clone has.
+enough to train on a dataset that has already been prepared. The ``workflow`` extra adds
+what building datasets needs, and ``pliers-prepare`` runs the packaged Snakemake workflow
+on a configuration file of your own, from any directory:
+
+.. code:: console
+
+    pip install "pliers-bio[workflow]"
+    pliers-prepare --configfile mine.yaml --cores 8
 
 Optional dependency groups:
 
