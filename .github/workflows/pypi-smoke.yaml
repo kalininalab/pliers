@@ -1,0 +1,46 @@
+name: PyPI smoke test
+
+# CI installs the checkout, so it stays green while the *published* package is broken by
+# a dependency released after the upload: torch 2.16 dropped torch.jit.script, which
+# torch-geometric calls at import, and `pip install pliers-bio` was unusable for days
+# before anyone noticed. This installs what a user gets, on a schedule, and fails loudly.
+on:
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # Oldest and newest supported: a resolver picks different wheels on each, and
+        # the newest is where a just-released dependency lands first.
+        python-version: ["3.11", "3.14"]
+    steps:
+      # No checkout: the repository on sys.path would hide a broken installed package.
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install the published package
+        working-directory: ${{ runner.temp }}
+        run: |
+          uv venv
+          # --torch-backend=cpu only changes which torch index is used; the version still
+          # comes from this package's own pins, which is what the test is about.
+          uv pip install pliers-bio --torch-backend=cpu
+      - name: Import it and run the CLI
+        working-directory: ${{ runner.temp }}
+        run: |
+          uv run --no-project python -c "
+          import pliers, pliers.models, torch, torch_geometric
+          print('pliers', pliers.__version__, '| torch', torch.__version__,
+                '| pyg', torch_geometric.__version__)
+          "
+          uv run --no-project pliers-train --help > /dev/null
