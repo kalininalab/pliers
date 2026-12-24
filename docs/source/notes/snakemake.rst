@@ -88,15 +88,23 @@ Splitting
   ``split_data.cluster.prot_identity`` sequence identity (0.3 by default, the
   PDB/PDBbind convention); ligands by Tanimoto similarity over ECFP4 fingerprints at
   ``split_data.cluster.drug_similarity`` (0.6 by default).
+- ``scaffold`` - holds out Bemis-Murcko cores, the ligand-side convention, which asks
+  whether the test set contains a core absent from training rather than whether its
+  molecules are similar overall. Molecules with no ring system share the empty
+  scaffold, and so one group.
+- ``cluster_both`` - doubly-cold: clusters both sides at once and keeps only the
+  diagonal blocks, so a test pair shares neither entity, nor a close relative of
+  either, with training.
 
 .. Note::
    ``cluster_target`` needs MMseqs2, which comes from ``workflow/envs/mmseqs.yaml``,
    so the run needs conda: ``--software-deployment-method conda``. The environment is
    only pulled into the DAG when that split method is actually selected.
 
-There is deliberately no method that clusters proteins and ligands at once: a
-both-cold split leaves roughly ``(1 - train - val)^2`` of the interactions in test,
-which is a different and much harder experiment than the one-factor-at-a-time grid.
+``cluster_both`` leaves roughly ``(1 - train - val)^2`` of the interactions in test and
+``train^2`` in training, discarding the rest, which is a different and much harder
+experiment than the one-factor-at-a-time grid; the one-sided splits therefore remain
+the default comparison.
 
 Clustering runs in its own rules, upstream of the seeded split, so re-splitting with
 a new seed does not re-cluster. Both clusterers iterate in sorted ID order and

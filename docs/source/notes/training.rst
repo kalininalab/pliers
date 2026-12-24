@@ -139,3 +139,26 @@ repeats. On Davis this prints something like::
 which is worth internalising before reading any model score: knowing nothing but
 how often each ligand and protein appears already gives 93% accuracy and 0.84 AUROC
 on a dataset that is 7% positive. AUPRC and MCC are the metrics that show it.
+
+Two stronger floors need an explicit command. ``report`` gains a ``similarity_knn``
+row when given the ligand table and an all-against-all protein search, which predicts
+a test pair from the labels of the most similar training pairs - protein identity
+times ligand Tanimoto - so a cold-protein split is scored against homologues rather
+than labels alone:
+
+.. code:: console
+
+    snakemake --configfile <your config> prot_similarity --cores 8
+    python -m pliers.models.pli.baseline.run report \
+        datasets/davis/results/split_data/<split name>.tsv \
+        --smiles datasets/davis/resources/lig.tsv \
+        --prot_similarity datasets/davis/results/prot_similarity/<cluster name>.tsv
+
+``intervals`` resamples the held-out pairs instead, which says how much of a floor is
+the particular pairs that landed in the test set - not the split draw, and not the
+training seed:
+
+.. code:: console
+
+    python -m pliers.models.pli.baseline.run intervals \
+        protein_ligand_max datasets/davis/results/split_data/<split name>.tsv --n 1000

@@ -161,7 +161,7 @@ python run_snakemake.py config/snakemake/benchmark_splits_davis.yaml --threads 8
 There is one per dataset (`benchmark_splits_{davis,kiba,bindingdb_kd}.yaml`); they differ
 only in `source` and the `parse_dataset` unit/threshold.
 
-To reproduce the numbers in the application note, follow
+To reproduce the numbers in the paper, follow
 [`REPRODUCING.md`](REPRODUCING.md): clone to tables, which table comes from which file,
 and an explicit list of what cannot be reproduced exactly and why.
 
@@ -312,6 +312,7 @@ Every release is archived on Zenodo. Cite the version you used, or the concept D
 
 | Release | Archive |
 | --- | --- |
+| 4.2.0 | deposited when the GitHub release is published; the concept DOI resolves to it |
 | 4.1.0 | <https://doi.org/10.5281/zenodo.25079072> |
 | all versions | <https://doi.org/10.5281/zenodo.24586712> |
 

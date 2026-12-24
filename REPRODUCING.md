@@ -1,6 +1,6 @@
 # Reproducing the published results
 
-Everything behind the tables of the PLIERS application note: what to run, in what order,
+Everything behind the tables of the PLIERS paper: what to run, in what order,
 and where each number in the paper comes from. The quick start in [`README.md`](README.md)
 is the five-minute version; this is the campaign.
 
@@ -9,8 +9,8 @@ Three places are involved:
 | | What it holds |
 |---|---|
 | this repository | the pipeline, the model, every config, the template library |
-| [`ilsenatorov/rindti`](https://github.com/ilsenatorov/rindti) at tag [`v3.0.0`](https://github.com/ilsenatorov/rindti/tree/v3.0.0) | the code the published runs were made with, under the project's former name |
-| the Zenodo record, [doi:10.5281/zenodo.25079072](https://doi.org/10.5281/zenodo.25079072) | a snapshot of this repository at the release the paper cites, and nothing else |
+| [`ilsenatorov/rindti`](https://github.com/ilsenatorov/rindti) at tag [`v3.0.0`](https://github.com/ilsenatorov/rindti/tree/v3.0.0) | the code the regression cells and every ablation were run with, under the project's former name |
+| the Zenodo record, [doi:10.5281/zenodo.24586712](https://doi.org/10.5281/zenodo.24586712) | the archive of each release of this repository, and nothing else; this concept DOI resolves to the newest |
 | the manuscript repository, `ilsenatorov/rindti-paper` (not public) | the collected results (`data/results_summary.csv`), the table and figure generators and the HPC run records |
 
 Paths below that start with `scripts/`, `data/`, `notes/` or `rindti_results/` are
@@ -63,7 +63,10 @@ weights are the same but the embeddings are not bit-identical; check out v4.0.1 
 that arm through `fair-esm`.
 
 v4.2.0 adds the scaffold and doubly-cold splits and the similarity floor of §5b, and pins torch below
-2.16, without which a fresh `pip install` of an earlier release fails at import.
+2.16, without which a fresh `pip install` of an earlier release fails at import. The paper's
+reference-model classification cells were rerun with this release, on the split files the v3.0.0
+campaign built; its regression cells and all 21 ablations are the original v3.0.0 runs, and each table
+says which it reports.
 
 **The rename does not move any dataset.** Every configuration key, every configuration
 value, the `Drug_ID`/`Target_ID` table columns and the snakemake rule and output
@@ -283,7 +286,7 @@ regenerated — only re-checked against the sources.
 |---|---|---|
 | Table 1 (published models) | `make_tables.py` | `notes/sota_bff.md` + `notes/sota_baselines.tsv` |
 | Supp. Table (architectures) | `make_tables.py` | `data/results_summary.csv`, `rindti_results/baselines*.txt`, `split_index.tsv` |
-| Table 2 (reference model) | `make_tables.py` | the same three |
+| Table 2 (reference model) | `make_tables.py` | the same three, plus `data/rerun_4x/results_pliers4x.csv` for the classification columns |
 | Supp. Table (preprocessing) | `make_tables.py` | the same three + `dataset_stats_all.tsv` |
 | Supp. Table (parameters) | `make_tables.py` | `data/config_defaults/*.yaml` |
 | Supp. Table (published baselines) | `make_tables.py` | `notes/sota_baselines.tsv` |
