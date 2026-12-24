@@ -30,20 +30,27 @@ interactions (TSV)─┘
 
 ## Installation
 
-Requires Python ≥ 3.11 and `git`. Install PLIERS from a clone: the configs (`config/`)
-and the data pipeline (`workflow/`) live in the repository, not in the PyPI package.
+Requires Python ≥ 3.11. Clone the repository to develop PLIERS or to reproduce the
+paper, which uses the committed example configs; to *use* it, the PyPI package is enough.
 
 ```bash
 git clone https://github.com/kalininalab/pliers
 cd pliers
 ```
 
-### From PyPI (training only)
+### From PyPI
 
-`pip install pliers-bio` installs the model and `pliers-train`, enough to train on a
-dataset that has already been prepared. Building datasets needs the Snakemake pipeline,
-which only the clone has. The `workflow` and `plm` extras install the libraries the pipeline
-uses, not the pipeline itself.
+`pip install pliers-bio` installs the model and `pliers-train`. `pip install
+"pliers-bio[workflow]"` adds the dataset pipeline and `pliers-prepare`, which runs the
+packaged Snakemake workflow on a configuration file of your own, from any directory:
+
+```bash
+pliers-prepare --configfile mine.yaml --cores 8
+```
+
+Clustered splits need MMseqs2, which Snakemake installs into its own conda environment
+at run time; that one rule therefore needs `conda` (or `mamba`) on the PATH and
+`--software-deployment-method conda`. Nothing else does.
 
 ### With uv (recommended)
 

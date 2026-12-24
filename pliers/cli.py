@@ -4,7 +4,9 @@ import collections
 import os
 import random
 import re
+import sys
 from copy import deepcopy
+from pathlib import Path
 
 import yaml
 from lightning.pytorch import Trainer, seed_everything
@@ -282,3 +284,18 @@ def train_cli() -> None:
 
 if __name__ == "__main__":
     train_cli()
+
+
+def prepare_cli() -> None:
+    """Run the packaged dataset workflow: ``pliers-prepare [snakemake arguments]``."""
+    here = Path(__file__).resolve().parent
+    # Installed, then the clone, where workflow/ sits beside the package.
+    for snakefile in (here / "workflow" / "Snakefile", here.parent / "workflow" / "Snakefile"):
+        if snakefile.exists():
+            break
+    else:
+        raise SystemExit("No dataset workflow found beside the package; install pliers-bio from a release.")
+    try:
+        os.execvp("snakemake", ["snakemake", "--snakefile", str(snakefile), *sys.argv[1:]])
+    except FileNotFoundError:
+        raise SystemExit("snakemake is not installed: pip install 'pliers-bio[workflow]'") from None

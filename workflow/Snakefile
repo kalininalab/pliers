@@ -4,7 +4,10 @@ import os
 import glob
 
 
-configfile: "config/snakemake/default.yaml"
+# Relative to this file, not to the working directory, so the workflow runs from a clone
+# (config/ beside workflow/) and from the installed package (pliers/config beside
+# pliers/workflow) alike. `include:` and validate()'s schema already resolve this way.
+configfile: os.path.join(workflow.basedir, os.pardir, "config", "snakemake", "default.yaml")
 
 
 validate(config, schema="schemas/config.schema.yaml")

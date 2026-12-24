@@ -73,6 +73,7 @@ Repository = "https://github.com/kalininalab/pliers"
 
 [project.scripts]
 pliers-train = "pliers.cli:train_cli"
+pliers-prepare = "pliers.cli:prepare_cli"
 
 [tool.hatch.version]
 path = "pliers/version.py"
@@ -80,6 +81,12 @@ pattern = "version = \"(?P<version>[^\"]+)\""
 
 [tool.hatch.build.targets.wheel]
 packages = ["pliers"]
+
+# The Snakemake workflow and the configs are data, not importable code, but without them
+# the package holds only the training half of what the paper describes. They are 0.6 MB.
+[tool.hatch.build.targets.wheel.force-include]
+"workflow" = "pliers/workflow"
+"config" = "pliers/config"
 
 [tool.ruff]
 line-length = 119
