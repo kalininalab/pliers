@@ -4,12 +4,14 @@ name: PyPI smoke test
 # a dependency released after the upload: torch 2.16 dropped torch.jit.script, which
 # torch-geometric calls at import, and `pip install pliers-bio` was unusable for days
 # before anyone noticed. This installs what a user gets, on a schedule, and fails loudly.
+# Not on `release`: it would start alongside the upload and install the *previous*
+# version, failing the new release for a fault it does not have. The publish workflow
+# already installs the wheel it built before uploading it; run this by hand once the
+# version is live on PyPI.
 on:
   schedule:
     - cron: "17 6 * * 1"
   workflow_dispatch:
-  release:
-    types: [published]
 
 permissions:
   contents: read
