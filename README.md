@@ -4,7 +4,7 @@
 [![codecov](https://codecov.io/gh/kalininalab/pliers/branch/main/graph/badge.svg?token=KWEX1R7FVS)](https://codecov.io/gh/kalininalab/pliers)
 [![Documentation](https://readthedocs.org/projects/pliers-bio/badge/?version=latest)](https://pliers-bio.readthedocs.io/en/latest/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24586712.svg)](https://doi.org/10.5281/zenodo.24586712)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25615655.svg)](https://doi.org/10.5281/zenodo.25615655)
 
 **P**rotein–**L**igand **I**nteraction **E**valuation, **R**epresentation and **S**plitting:
 a configurable pipeline for leakage-aware protein–ligand interaction (PLI) benchmarking,
@@ -308,13 +308,17 @@ pytest -m "not gpu"                     # includes full pipeline integration tes
 If you use PLIERS, please cite it using the metadata in [`CITATION.cff`](CITATION.cff).
 
 Every release is archived on Zenodo. Cite the version you used, or the concept DOI
-<https://doi.org/10.5281/zenodo.24586712>, which always resolves to the latest one.
+<https://doi.org/10.5281/zenodo.25615655>, which always resolves to the latest one.
 
 | Release | Archive |
 | --- | --- |
-| 4.2.0 | deposited when the GitHub release is published; the concept DOI resolves to it |
+| 4.2.0 | <https://doi.org/10.5281/zenodo.25615656> |
 | 4.1.0 | <https://doi.org/10.5281/zenodo.25079072> |
-| all versions | <https://doi.org/10.5281/zenodo.24586712> |
+| all versions, 4.2.0 onwards | <https://doi.org/10.5281/zenodo.25615655> |
+
+Releases up to 4.1.0 sit under an older concept DOI,
+<https://doi.org/10.5281/zenodo.24586712>, which resolves to 4.1.0 and no longer
+tracks the newest release: depositing 4.2.0 started a new record series on Zenodo.
 
 ## Contributing
 

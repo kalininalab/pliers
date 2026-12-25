@@ -10,7 +10,7 @@ Three places are involved:
 |---|---|
 | this repository | the pipeline, the model, every config, the template library |
 | [`ilsenatorov/rindti`](https://github.com/ilsenatorov/rindti) at tag [`v3.0.0`](https://github.com/ilsenatorov/rindti/tree/v3.0.0) | the code the regression cells and every ablation were run with, under the project's former name |
-| the Zenodo record, [doi:10.5281/zenodo.24586712](https://doi.org/10.5281/zenodo.24586712) | the archive of each release of this repository, and nothing else; this concept DOI resolves to the newest |
+| the Zenodo record, [doi:10.5281/zenodo.25615656](https://doi.org/10.5281/zenodo.25615656) | a snapshot of this repository at v4.2.0, the release the paper cites, and nothing else |
 | the manuscript repository, `ilsenatorov/rindti-paper` (not public) | the collected results (`data/results_summary.csv`), the table and figure generators and the HPC run records |
 
 Paths below that start with `scripts/`, `data/`, `notes/` or `rindti_results/` are
