@@ -301,9 +301,7 @@ def best_baseline(metric: str, baselines: dict, family: str = "label_only") -> f
     if family not in ("label_only", "similarity"):
         raise ValueError(f"Unknown baseline family {family!r}")
     wanted = family == "similarity"
-    values = [
-        m[metric] for name, m in baselines.items() if (name in SIMILARITY_BASELINES) == wanted and metric in m
-    ]
+    values = [m[metric] for name, m in baselines.items() if (name in SIMILARITY_BASELINES) == wanted and metric in m]
     if not values:
         raise KeyError(f"No {family} baseline reports {metric!r}")
     return max(values) if ORACLE[metric] == 1.0 else min(values)

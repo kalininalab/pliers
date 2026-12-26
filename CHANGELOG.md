@@ -1,5 +1,24 @@
 # CHANGELOG
 
+## [Unreleased]
+
+### Changed
+
+- **The similarity floor can no longer become the label-only floor.** `report` writes
+  `similarity_knn` into the same dict that `best_baseline` read, so once a similarity
+  floor was present it won the per-metric maximum and BOSS was silently scored against
+  it — a floor that has seen sequences and SMILES, reported as one that has seen labels
+  alone. `best_baseline` now takes `family`, either `label_only` (the default, and the
+  BOSS reference) or `similarity`, and raises `KeyError` when no baseline of that family
+  reports the metric. `score` reports both floors side by side and never merges them: it
+  adds `similarity_baseline` and `similarity_boss` to each metric's row when a similarity
+  baseline is present, and prints them after the label-only pair.
+
+### Fixed
+
+- `SimilarityKNN` rebuilt the list of known fingerprints once per ligand, which dominated
+  the Tanimoto matrix on large ligand sets. The results are unchanged.
+
 ## [v4.2.0] - 2026-12-24
 
 ### Fixed

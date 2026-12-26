@@ -66,7 +66,9 @@ run against the label-only floor the pipeline writes beside every split:
         '{"auc": 0.887}' datasets/davis/results/baseline/<split name>.json
 
 That reports BOSS, the fraction of the gap between the floor and a perfect score that
-the model closes. 0 means it only matched what the labels already gave away.
+the model closes. 0 means it only matched what the labels already gave away. The floor
+is the strongest of the four label-only baselines per metric; the similarity baseline
+below is reported beside it and never folded into it.
 
 Sweeps and ablations
 --------------------
@@ -153,6 +155,11 @@ than labels alone:
         datasets/davis/results/split_data/<split name>.tsv \
         --smiles datasets/davis/resources/lig.tsv \
         --prot_similarity datasets/davis/results/prot_similarity/<cluster name>.tsv
+
+Because it reads sequences and SMILES, it is kept out of the label-only floor whatever
+it scores: ``best_baseline`` takes a ``family``, either ``label_only`` (the default and
+the BOSS reference) or ``similarity``, and ``score`` reports the two floors side by side
+rather than taking a maximum over both.
 
 ``intervals`` resamples the held-out pairs instead, which says how much of a floor is
 the particular pairs that landed in the test set - not the split draw, and not the

@@ -189,13 +189,27 @@ python -m pliers.models.pli.baseline.run score \
 ```
 
 ```
-auc        model 0.887  floor 0.843  BOSS +0.280
+auc        model 0.887  label-only 0.843 BOSS +0.280
 ```
 
 That reports BOSS: the fraction of the gap between the floor and a perfect score that the
-model closes. The floor is the strongest of the four baselines **per metric**, which
-makes BOSS a lower bound. On AUROC the strongest is always the protein–ligand average; on
-MCC it is usually the ligand-only prior, by a wide margin.
+model closes. The floor is the strongest of the four **label-only** baselines **per
+metric**, which makes BOSS a lower bound. On AUROC the strongest is always the
+protein–ligand average; on MCC it is usually the ligand-only prior, by a wide margin.
+
+The similarity baseline of §5b never enters this floor, however it scores: it reads
+sequences and SMILES, so it answers a different question, and scoring against it while
+calling the result a label-only BOSS would overstate what the floor knows. Where the JSON
+holds one, `score` prints it as a second pair on the same line and adds
+`similarity_baseline` and `similarity_boss` to the metric's row:
+
+```
+auc        model 0.887  label-only 0.843 BOSS +0.280  |  similarity 0.950 BOSS -1.260
+```
+
+Both numbers belong in a report. A model above the label-only floor and below the
+similarity floor has learnt something the label frequencies do not give away, and nothing
+that nearest-neighbour copying does not.
 
 ## 5b. The stronger floors: similarity and intervals
 
