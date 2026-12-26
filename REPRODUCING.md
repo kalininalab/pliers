@@ -10,7 +10,7 @@ Three places are involved:
 |---|---|
 | this repository | the pipeline, the model, every config, the template library |
 | [`ilsenatorov/rindti`](https://github.com/ilsenatorov/rindti) at tag [`v3.0.0`](https://github.com/ilsenatorov/rindti/tree/v3.0.0) | the code the regression cells and every ablation were run with, under the project's former name |
-| the Zenodo record, [doi:10.5281/zenodo.25615656](https://doi.org/10.5281/zenodo.25615656) | a snapshot of this repository at v4.2.0, the release the paper cites, and nothing else |
+| the Zenodo record, [doi:10.5281/zenodo.25615655](https://doi.org/10.5281/zenodo.25615655) | a snapshot of this repository at each release from v4.2.0 on, and nothing else |
 | the manuscript repository, `ilsenatorov/rindti-paper` (not public) | the collected results (`data/results_summary.csv`), the table and figure generators and the HPC run records |
 
 Paths below that start with `scripts/`, `data/`, `notes/` or `rindti_results/` are
@@ -43,7 +43,7 @@ You do not need all of it. Most claims in the paper can be checked from one data
 ```sh
 git clone https://github.com/kalininalab/pliers
 cd pliers
-git checkout v4.2.0
+git checkout v4.2.1
 ```
 
 v4.0.0 is the first release under the name PLIERS. The published runs were made on the
@@ -64,9 +64,12 @@ that arm through `fair-esm`.
 
 v4.2.0 adds the scaffold and doubly-cold splits and the similarity floor of §5b, and pins torch below
 2.16, without which a fresh `pip install` of an earlier release fails at import. The paper's
-reference-model classification cells were rerun with this release, on the split files the v3.0.0
+reference-model classification cells were rerun with v4.2.0, on the split files the v3.0.0
 campaign built; its regression cells and all 21 ablations are the original v3.0.0 runs, and each table
 says which it reports.
+
+v4.2.1 repairs `get_datasets.py`, which in v4.2.0 fails at import before downloading anything, and keeps
+the similarity floor out of the label-only one. The model, training and split code is that of v4.2.0.
 
 **The rename does not move any dataset.** Every configuration key, every configuration
 value, the `Drug_ID`/`Target_ID` table columns and the snakemake rule and output
@@ -114,7 +117,7 @@ inline (PEP 723) and runs in its own environment:
 ```sh
 uv run workflow/scripts/get_datasets.py davis --min_num_aa 100 --download_structures true
 uv run workflow/scripts/get_datasets.py kiba --min_num_aa 100 --download_structures true
-uv run workflow/scripts/get_datasets.py bindingdb_kd --min_num_aa 100 --download_structures true
+uv run workflow/scripts/get_datasets.py BindingDB_Kd --min_num_aa 100 --download_structures true
 ```
 
 `--min_num_aa 100` is what the campaign used; the script's own default is unbounded.

@@ -8,7 +8,7 @@ cutoff - for predicting protein–ligand interactions.
 
 Source code: https://github.com/kalininalab/pliers
 
-Archived releases: https://doi.org/10.5281/zenodo.24586712
+Archived releases: https://doi.org/10.5281/zenodo.25615655
 
 
 

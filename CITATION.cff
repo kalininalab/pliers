@@ -16,7 +16,7 @@ authors:
     family-names: Kalinina
     affiliation: Helmholtz Institute for Pharmaceutical Research Saarland
     orcid: "https://orcid.org/0000-0002-9445-477X"
-doi: 10.5281/zenodo.25615656
+doi: 10.5281/zenodo.25615655
 repository-code: "https://github.com/kalininalab/pliers"
 url: "https://pliers-bio.readthedocs.io"
 abstract: >-
@@ -36,5 +36,5 @@ keywords:
   - structural bioinformatics
   - data leakage
 license: MIT
-version: 4.2.0
-date-released: 2026-12-24
+version: 4.2.1
+date-released: 2026-12-26

@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [Unreleased]
+## [v4.2.1] - 2026-12-26
 
 ### Changed
 
@@ -16,6 +16,9 @@
 
 ### Fixed
 
+- `get_datasets.py` failed at import, so no dataset could be downloaded: uv paired its
+  `numpy<2` with a pyarrow that needs numpy 2. pyarrow is now bounded `<21`.
+- `REPRODUCING.md` passed `bindingdb_kd` to `get_datasets.py`, which accepts only `BindingDB_Kd`.
 - `SimilarityKNN` rebuilt the list of known fingerprints once per ligand, which dominated
   the Tanimoto matrix on large ligand sets. The results are unchanged.
 

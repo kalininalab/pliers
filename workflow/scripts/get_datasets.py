@@ -14,6 +14,8 @@
 #     "setuptools<81",
 #     "pandas>=2.2",
 #     "numpy>=1.26,<2",
+#     # Newer pyarrow needs numpy>=2 without declaring it, so uv pairs it with numpy<2.
+#     "pyarrow<21",
 #     "requests>=2.32",
 #     "tqdm>=4.66",
 #     "jsonargparse>=4.28",
