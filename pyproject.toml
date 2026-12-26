@@ -74,6 +74,7 @@ Repository = "https://github.com/kalininalab/pliers"
 [project.scripts]
 pliers-train = "pliers.cli:train_cli"
 pliers-prepare = "pliers.cli:prepare_cli"
+pliers-report = "pliers.report:report_cli"
 
 [tool.hatch.version]
 path = "pliers/version.py"
@@ -120,4 +121,6 @@ filterwarnings = [
 ]
 
 [tool.coverage.run]
-source = ["pliers"]
+# workflow/scripts holds the split protocols and the leakage gate, which is where a
+# silent correctness bug costs most; measuring only `pliers` left it invisible.
+source = ["pliers", "workflow/scripts"]

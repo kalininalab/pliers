@@ -75,10 +75,10 @@ def report(
     What the pipeline writes next to each split: the floor a trained model has to beat
     on exactly that split. ``std`` is dropped since it is always 0 without ``prob``.
 
-    The similarity baseline joins the report only when ``smiles`` and
-    ``prot_similarity`` are both given. It is left out by default on purpose: it needs
-    an MMseqs2 all-vs-all search, so making it mandatory would pull that search into
-    every build, including the random splits that need no MMseqs2 at all.
+    The similarity baseline joins the report only when ``smiles`` and ``prot_similarity``
+    are both given, which the workflow now always does - at the price of an MMseqs2
+    all-vs-all search on every build. Called directly, both stay optional, so a caller
+    with no search to hand still gets the four label-only floors.
     """
     variants = {"max": ("max", "both")} | {
         f"protein_ligand_max_{w}": ("protein_ligand_max", w) for w in ("both", "protein", "ligand")
@@ -90,7 +90,10 @@ def report(
     }
     if smiles and prot_similarity:
         scores = run("similarity_knn", filename, split=split, task=task, **extra)
-        report["similarity_knn"] = {metric: mean for metric, (mean, _) in scores.items()}
+        # `k` rides along inside the row rather than beside it: a floor is meaningless
+        # without the neighbourhood it averaged. Safe as a non-metric key, since every
+        # reader of this JSON looks metrics up by name from `ORACLE`.
+        report["similarity_knn"] = {metric: mean for metric, (mean, _) in scores.items()} | {"k": k}
     return report
 
 

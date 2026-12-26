@@ -282,6 +282,46 @@ class TestMmseqsIdentity:
         assert len(parse_mmseqs_identity(str(path), self.MAPPING)) == 1
 
 
+class TestIdentityTable:
+    """The table the similarity baseline reads, which has to list every protein.
+
+    MMseqs' prefilter can drop a sequence so completely that not even its self-hit is
+    reported. Such a protein is then absent from the search output, and without a self
+    row it is absent from `SimilarityKNN`'s matrix too - so the baseline cannot find it
+    and quietly answers the training mean for every pair that uses it.
+    """
+
+    MAPPING = {"s0": "P0", "s1": "P1", "s2": "P_unaligned"}
+
+    @pytest.fixture
+    def search(self, tmp_path):
+        path = tmp_path / "search.m8"
+        # P_unaligned appears nowhere, not even against itself.
+        path.write_text("s0\ts0\t1.0\t100\t100\t100\ns1\ts1\t1.0\t100\t100\t100\ns0\ts1\t0.5\t100\t100\t100\n")
+        return str(path)
+
+    def test_every_protein_is_its_own_nearest_neighbour(self, search):
+        from prot_similarity import identity_table
+
+        table = identity_table(search, self.MAPPING)
+        selves = table[table["Target_ID_1"] == table["Target_ID_2"]]
+        assert set(selves["Target_ID_1"]) == set(self.MAPPING.values())
+        assert (selves["identity"] == 1.0).all()
+
+    def test_a_protein_the_search_never_aligned_is_still_listed(self, search):
+        from prot_similarity import identity_table
+
+        table = identity_table(search, self.MAPPING)
+        assert "P_unaligned" in set(table["Target_ID_1"]) | set(table["Target_ID_2"])
+
+    def test_aligned_pairs_are_not_overwritten(self, search):
+        from prot_similarity import identity_table
+
+        table = identity_table(search, self.MAPPING)
+        pair = table[(table["Target_ID_1"] == "P0") & (table["Target_ID_2"] == "P1")]
+        assert pair["identity"].item() == pytest.approx(0.5)
+
+
 class TestGroupedSplit:
     """W5/W6 reduce to: attach a grouping column, then split on it. `split_groups`
     already accepts any column, so nothing about the split itself changes."""

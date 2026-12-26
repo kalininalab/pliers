@@ -277,6 +277,28 @@ class TestBoss:
         with pytest.raises(KeyError):
             boss("loss", 0.3, 0.5)
 
+    def test_a_reference_below_chance_is_clamped(self):
+        """A floor under its no-skill point would credit a chance model with skill.
+
+        With an AUROC reference of 0.4, the raw formula gives a coin flip (0.5) a BOSS of
+        +0.167. Clamping the reference at 0.5 makes it exactly 0.
+        """
+        assert boss("auc", 0.5, 0.4) == 0.0
+        assert boss("ci", 0.5, 0.3) == 0.0
+        assert boss("mcc", 0.0, -0.2) == 0.0
+
+    def test_clamping_does_not_touch_a_reference_above_chance(self):
+        assert boss("auc", 0.9, 0.8) == pytest.approx(0.5)
+
+    def test_a_model_below_chance_still_scores_negative(self):
+        """The clamp fixes the reference, not the verdict: 0.45 is worse than a coin."""
+        assert boss("auc", 0.45, 0.4) < 0
+
+    def test_metrics_without_a_constant_no_skill_are_left_alone(self):
+        """`acc` and `auprc` depend on the class balance, `mse` on the label scale."""
+        assert boss("acc", 0.5, 0.4) == pytest.approx(1 / 6, abs=1e-6)
+        assert boss("mse", 0.5, 1.0) == 0.5
+
 
 class TestBestBaseline:
     """`report`-shaped input: {baseline name: {metric: value}}."""

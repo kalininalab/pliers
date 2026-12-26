@@ -223,7 +223,11 @@ class TestSimilarityKNN:
         assert "similarity_knn" not in report(str(split))
         with_sim = report(str(split), smiles=smiles, prot_similarity=similarity)
         assert "similarity_knn" in with_sim
-        assert set(with_sim["similarity_knn"]) == set(with_sim["max"])
+        # Same metrics as the label-only rows, plus the neighbourhood it averaged: a floor
+        # is not interpretable without the `k` that produced it.
+        assert set(with_sim["similarity_knn"]) - {"k"} == set(with_sim["max"])
+        assert with_sim["similarity_knn"]["k"] == 5
+        assert report(str(split), smiles=smiles, prot_similarity=similarity, k=1)["similarity_knn"]["k"] == 1
 
 
 class TestBootstrap:

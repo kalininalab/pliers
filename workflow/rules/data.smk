@@ -49,8 +49,9 @@ rule mmseqs_cluster:
         "--threads 1 -v 1 > {log} 2>&1"
 
 
-# All-vs-all identity, for the similarity baseline. Not an input of `prepare_all`:
-# it is built on request, so an ordinary run does not pay for the search.
+# All-vs-all identity, for the similarity baseline. Reached by `rule all` through
+# `baseline`, so every build pays for the search: the similarity floor is reported for
+# every split, and a floor that exists only on request is one no reader ever sees.
 rule mmseqs_search:
     input:
         fasta=rules.prot_fasta.output.fasta,
@@ -145,11 +146,14 @@ rule split_data:
         "../scripts/split_data.py"
 
 
-# The naive baselines on the exact split a model is trained on: the floor every reported
-# number has to clear. Cheap, so it runs on every build rather than on request.
+# Every baseline on the exact split a model is trained on: the floor every reported number
+# has to clear. Both families, label-only and similarity, so that no split the workflow
+# builds is missing the floor the results are read against.
 rule baseline:
     input:
         split_data=rules.split_data.output.split_data,
+        smiles=sh.tables["lig"],
+        similarity=rules.prot_similarity.output.similarity,
     output:
         baseline=sh._target("baseline", os.path.basename(rules.split_data.output.split_data)[: -len(".tsv")] + ".json"),
     params:
@@ -158,8 +162,14 @@ rule baseline:
         import json
         from pliers.models.pli.baseline.run import report
 
+        scores = report(
+            input.split_data,
+            task=params.task,
+            smiles=input.smiles,
+            prot_similarity=input.similarity,
+        )
         with open(output.baseline, "w") as handle:
-            json.dump(report(input.split_data, task=params.task), handle, indent=2)
+            json.dump(scores, handle, indent=2)
 
 
 rule prepare_all:
@@ -184,3 +194,18 @@ rule dataset_stats:
         stats=sh._target("dataset_stats", sh.namer(config) + ".json"),
     script:
         "../scripts/dataset_stats.py"
+
+
+# One self-contained page per built dataset, rendered from the two JSONs the stages above
+# already wrote. No new metric is computed here; it exists so that the numbers a reader
+# needs are in one place rather than spread over a pickle and two hash-named files.
+rule report:
+    input:
+        stats=rules.dataset_stats.output.stats,
+        baseline=rules.baseline.output.baseline,
+    output:
+        html=sh._target("report", sh.namer(config) + ".html"),
+    run:
+        from pliers.report import write_report
+
+        write_report(input.stats, input.baseline, output.html)

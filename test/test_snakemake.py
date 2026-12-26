@@ -104,6 +104,9 @@ class TestSnakeMake:
             ("scaffold", "Drug_ID", None),
             ("cluster_target", "Target_ID", "cluster_prots"),
             ("cluster_drug", "Drug_ID", "cluster_drugs"),
+            # Doubly cold: grouped on protein clusters, so the protein side is the one
+            # checked here. That neither axis spans a split is covered by TestSplitBlocks.
+            ("cluster_both", "Target_ID", "cluster_prots"),
         ],
     )
     def test_cold_split_does_not_leak(
@@ -120,6 +123,11 @@ class TestSnakeMake:
         job that runs these already has miniforge.
         """
         snakemake_config["split_data"]["method"] = split
+        if split == "cluster_both":
+            # Only the diagonal blocks survive, so the default 70/20/10 over five clusters
+            # per axis loses the test split entirely and `split_blocks` rightly raises.
+            # 40/20 is the shallowest split that fills all three on this fixture.
+            snakemake_config["split_data"].update(train=0.4, val=0.2)
         root = run_snakemake(snakemake_config, tmpdir_factory, targets=["split_data"])
         assert not (root / "results" / "prepare_all").exists(), "built past split_data"
 
@@ -205,7 +213,8 @@ def test_seed_names_exactly_the_seeded_stages():
     run found the old files under the same names and silently reused them. The
     deterministic stages must stay shared, or every new seed re-featurises everything.
     """
-    # `dataset_stats` describes one seeded dataset, so it is named like `prepare_all`.
-    seeded = {"parse_dataset", "split_data", "baseline", "prepare_all", "dataset_stats"}
+    # `dataset_stats` and `report` each describe one seeded dataset, so they are named
+    # like `prepare_all`.
+    seeded = {"parse_dataset", "split_data", "baseline", "prepare_all", "dataset_stats", "report"}
     a, b = _rule_outputs(42), _rule_outputs(1)
     assert {rule for rule in a if a[rule] != b[rule]} == seeded

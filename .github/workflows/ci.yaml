@@ -40,7 +40,7 @@ jobs:
       - name: Install
         run: uv pip install -e ".[dev, workflow]" --torch-backend=cpu
       - name: Unit tests
-        run: uv run pytest -m "not gpu and not snakemake" --cov=pliers --cov-report=xml
+        run: uv run pytest -m "not gpu and not snakemake" --cov=pliers --cov=workflow/scripts --cov-report=xml
       - uses: codecov/codecov-action@v5
         if: matrix.python-version == '3.12'
         with:

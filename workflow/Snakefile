@@ -26,3 +26,4 @@ rule all:
         final_output,
         rules.baseline.output.baseline,
         rules.dataset_stats.output.stats,
+        rules.report.output.html,

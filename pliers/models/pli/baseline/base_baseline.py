@@ -102,16 +102,24 @@ class BaseBaseline:
         labels = scored["Y"].to_numpy()
 
         rng = np.random.default_rng(seed)
-        draws = []
+        draws, discarded = [], 0
         for _ in range(n):
             idx = rng.integers(0, len(labels), len(labels))
             # A draw holding one class cannot have an AUROC; skip it rather than let
             # torchmetrics return a 0 that would drag the lower bound down.
             if self.task == "class" and len(np.unique(labels[idx])) < 2:
+                discarded += 1
                 continue
             draws.append(self.metrics_from(predictions[idx], labels[idx]))
         if not draws:
             raise ValueError(f"No usable bootstrap draw from {len(labels)} {split} pairs; is one class empty?")
+        if discarded:
+            # Said out loud: a skewed split discards draws, and the interval is then over
+            # fewer resamples than asked for - which is part of why it comes out narrow.
+            print(
+                f"{discarded} of {n} bootstrap draws held a single class and were discarded; "
+                f"the interval is over the remaining {len(draws)}."
+            )
 
         point = self.metrics_from(predictions, labels)
         return {

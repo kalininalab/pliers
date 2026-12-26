@@ -27,13 +27,22 @@ import numpy as np
 import pandas as pd
 
 # Cold splits and the ID column whose values must not cross the train/test boundary.
-# `random` is absent deliberately: overlap is expected there and is not a defect.
+# `random` is absent deliberately: overlap is expected there and is not a defect. Every
+# other method belongs here - a method missing from this table is not checked at all, and
+# `scaffold` and `cluster_both` were silently unchecked for exactly that reason.
 COLD_SPLITS = {
     "target": "prot_id",
     "cluster_target": "prot_id",
     "drug": "drug_id",
     "cluster_drug": "drug_id",
+    "scaffold": "drug_id",
+    "cluster_both": "prot_id",
 }
+
+# Methods whose group is coarser than one entity, so that comparing raw IDs cannot see
+# the leakage they exist to prevent. Matched by name rather than by a `cluster_` prefix,
+# which quietly excluded `scaffold`.
+COARSE_GROUPS = frozenset({"cluster_target", "cluster_drug", "cluster_both", "scaffold"})
 
 
 def _sizes(frame: pd.DataFrame, key: str) -> dict:
@@ -88,11 +97,14 @@ def _attrition(config: dict, final: pd.DataFrame) -> dict:
     try:
         from snakemake_helper import Namer
 
+        # The seed is part of the name, as `rule parse_dataset` writes it: without it the
+        # file is never found, the FileNotFoundError below is swallowed, and the whole
+        # attrition row silently reports `n/a`.
         parsed = os.path.join(
             os.path.dirname(source.rstrip("/")),
             "results",
             "parse_dataset",
-            Namer(8)(config["parse_dataset"]) + ".tsv",
+            Namer(8)({**config["parse_dataset"], "seed": config["seed"]}) + ".tsv",
         )
         out["interactions_after_filtering"] = int(len(pd.read_csv(parsed, sep="\t")))
     except (ImportError, FileNotFoundError, KeyError):
@@ -127,8 +139,24 @@ def _splits(final: pd.DataFrame, method: str) -> dict:
         # rather than report a reassuring zero.
         if "group" in final.columns:
             column = "group"
-        elif method.startswith("cluster_"):
+        elif method in COARSE_GROUPS:
             out["leakage_vacuous"] = True
+
+        if method == "cluster_both" and column == "group":
+            # The group names a block, `<prot cluster>|<drug cluster>`, and two blocks
+            # differ as soon as either axis does - so a protein cluster sitting in train
+            # and in test under two different ligand clusters gives a block overlap of 0.
+            # Each axis has to be compared on its own, and the worse one reported.
+            # rsplit, because an ID from a FASTA header can itself contain a pipe and the
+            # ligand cluster is always the final field.
+            axes = final["group"].astype(str).str.rsplit("|", n=1, expand=True)
+            train_rows, test_rows = final["split"] == "train", final["split"] == "test"
+            out["leakage_column"] = "group (worse axis)"
+            out["leakage_overlap"] = max(
+                int(len(set(axes.loc[train_rows, axis]) & set(axes.loc[test_rows, axis]))) for axis in axes.columns
+            )
+            return out
+
         train = set(final[final["split"] == "train"][column])
         test = set(final[final["split"] == "test"][column])
         out["leakage_column"] = column

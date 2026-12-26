@@ -256,6 +256,22 @@ ORACLE = {
 }
 
 
+# What a model with no skill scores, where that is a constant rather than a property of the
+# data. A reference *below* its no-skill point is not a floor: an AUROC reference of 0.4
+# makes a chance model (0.5) score BOSS +0.167, skill it plainly does not have. `acc` and
+# `auprc` depend on the class balance and `mae`/`mse` on the label scale, so they have no
+# constant no-skill value, no entry here, and no clamp.
+NO_SKILL = {
+    "auc": 0.5,
+    "ci": 0.5,
+    "mcc": 0.0,
+    "explained_variance": 0.0,
+    "pearson": 0.0,
+    "spearman": 0.0,
+    "rm2": 0.0,
+}
+
+
 def boss(metric: str, model: float, baseline: float) -> float:
     """Baseline-Oracle Skill Score of ``model`` against ``baseline`` on ``metric``.
 
@@ -268,10 +284,15 @@ def boss(metric: str, model: float, baseline: float) -> float:
     on one metric and split, not across metrics. Undefined when the baseline already
     scores the oracle value, which returns NaN rather than dividing by zero.
 
+    The reference is clamped at the metric's no-skill point where it has one (see
+    :data:`NO_SKILL`), so that a chance model scores 0 rather than positive against a
+    baseline that happened to land below chance.
+
     Raises:
         KeyError: if ``metric`` is not one with a finite best value.
     """
     oracle = ORACLE[metric]
+    baseline = max(baseline, NO_SKILL[metric]) if metric in NO_SKILL else baseline
     if baseline == oracle:
         return float("nan")
     return (model - baseline) / (oracle - baseline)
