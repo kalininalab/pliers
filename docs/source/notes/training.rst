@@ -150,7 +150,7 @@ than labels alone:
 
 .. code:: console
 
-    snakemake --configfile <your config> prot_similarity --cores 8
+    snakemake -s workflow/Snakefile prot_similarity --cores 8 --configfile <your config>
     python -m pliers.models.pli.baseline.run report \
         datasets/davis/results/split_data/<split name>.tsv \
         --smiles datasets/davis/resources/lig.tsv \

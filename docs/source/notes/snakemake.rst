@@ -10,7 +10,7 @@ It should be run with the following command:
 
 .. code:: console
 
-  snakemake -j 1 --software-deployment-method conda --configfile your_config_file.yaml
+  snakemake -s workflow/Snakefile -j 1 --software-deployment-method conda --configfile your_config_file.yaml
 
 Confuguration
 -------------
@@ -275,7 +275,7 @@ In order to create a PLI dataset, the following requirements have to be met:
   - ``<source>/resources/tables/lig.tsv`` -  The ligand data, has to contain *Drug_ID* and *Drug* columns, where *Drug* contains SMILES representation of the drug.
   - ``<source>/resources/tables/prot.tsv`` -  The protein data, has to contain *Target_ID* and *Target* columns, where *Target* contains the protein sequence.
 
-After running the pipeline with ``snakemake -j 16 --software-deployment-method conda --configfile your_config_file.yaml``, the pickle file should be created in ``<target>/results/prepare_all/`` folder.
+After running the pipeline with ``snakemake -s workflow/Snakefile -j 16 --software-deployment-method conda --configfile your_config_file.yaml``, the pickle file should be created in ``<target>/results/prepare_all/`` folder.
 
 File validation
 ^^^^^^^^^^^^^^^

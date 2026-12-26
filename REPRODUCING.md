@@ -98,9 +98,10 @@ uv sync --locked --extra workflow        # add --extra plm for the ESM-1b arm
 ```
 
 `uv.lock` is the pinned environment and `uv lock --check` verifies it against
-`pyproject.toml`. MMseqs2 is needed only for `cluster_target` splits; either put it on
-`PATH` or run snakemake with `--software-deployment-method conda`, which builds it from
-`workflow/envs/mmseqs.yaml`.
+`pyproject.toml`. **MMseqs2 is needed for every build from v4.3.0**, since the similarity
+floor of §5b is computed for every split and needs an all-vs-all search; before that it
+was needed only for the clustered splits. Either put it on `PATH` or run snakemake with
+`--software-deployment-method conda`, which builds it from `workflow/envs/mmseqs.yaml`.
 
 **The GPU campaign did not use this lockfile.** `hpc/Dockerfile` deliberately installs
 `-r pyproject.toml --torch-backend=cu129` instead, because `uv.lock` resolves torch
@@ -202,9 +203,9 @@ protein–ligand average; on MCC it is usually the ligand-only prior, by a wide 
 
 The similarity baseline of §5b never enters this floor, however it scores: it reads
 sequences and SMILES, so it answers a different question, and scoring against it while
-calling the result a label-only BOSS would overstate what the floor knows. Where the JSON
-holds one, `score` prints it as a second pair on the same line and adds
-`similarity_baseline` and `similarity_boss` to the metric's row:
+calling the result a label-only BOSS would overstate what the floor knows. Every JSON a
+v4.3.0 build writes holds one, and `score` prints it as a second pair on the same line,
+adding `similarity_baseline` and `similarity_boss` to the metric's row:
 
 ```
 auc        model 0.887  label-only 0.843 BOSS +0.280  |  similarity 0.950 BOSS -1.260
@@ -217,26 +218,31 @@ that nearest-neighbour copying does not.
 ## 5b. The stronger floors: similarity and intervals
 
 The label-only floor asks how much of a score comes from the dataset's composition. Two
-further questions need an explicit command, because neither runs as part of an ordinary
-build.
+further questions go beyond it.
 
 **A similarity floor.** What is left once copying the label of a *similar* pair is allowed,
-with no learned representation. It needs an all-vs-all sequence search, which `prepare_all`
-does not depend on, so build it first:
+with no learned representation. **From v4.3.0 this is part of every build:** `rule baseline`
+takes the ligand table and the all-vs-all identity table as inputs, so every
+`results/baseline/<split name>.json` carries a `similarity_knn` row beside the four
+label-only ones, with the `k` it used. That is why every build now needs MMseqs2 (§2).
+
+Up to and including v4.2.1 the row was absent unless it was asked for by hand, which is
+why the baseline JSONs recorded with the published runs hold only the four. To reproduce
+one of those rows, or to vary `k`:
 
 ```sh
-snakemake --configfile <your config> prot_similarity --cores 8
+snakemake -s workflow/Snakefile prot_similarity --cores 8 --configfile <your config>
 python -m pliers.models.pli.baseline.run report \
     datasets/davis/results/split_data/<split name>.tsv \
-    --smiles datasets/davis/resources/lig.tsv \
+    --smiles datasets/davis/resources/tables/lig.tsv \
     --prot_similarity datasets/davis/results/prot_similarity/<cluster name>.tsv
 ```
 
-With both paths given, the report gains a `similarity_knn` row beside the four label-only
-ones; without them it is exactly the old four, so the published JSONs are unchanged. A pair
-is weighted by protein identity times ligand Tanimoto and the top `k` (default 5) are
-averaged, which adapts to the split without special casing: in a cold-protein split only
-homologues contribute, in a doubly-cold split both factors fall.
+The target comes *before* `--configfile`, which takes a list: after it, `prot_similarity`
+is read as a second config file and snakemake dies on a missing one. Called directly like
+this both paths stay optional, and without them the report is exactly the old four. A pair is weighted by protein identity times ligand Tanimoto and the top `k`
+(default 5) are averaged, which adapts to the split without special casing: in a
+cold-protein split only homologues contribute, in a doubly-cold split both factors fall.
 
 Identity here is `fident * alnlen / max(qlen, tlen)` — aligned identity scaled by coverage of
 the longer sequence, the same standard as the clustering rule's `-c 0.8 --cov-mode 0`.

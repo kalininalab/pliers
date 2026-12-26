@@ -9,7 +9,7 @@
 source: datasets/kiba/resources
 prots:
   features:
-    method: esm
+    method: plm # ESM-1b is the default model_id; `esm` is the deprecated alias
 parse_dataset:
   # KIBA scores are a unitless 0-17.2 scale where HIGHER means a stronger
   # interaction - the opposite of the nM default. 12.1 is the conventional cutoff.

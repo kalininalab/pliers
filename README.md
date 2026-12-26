@@ -48,9 +48,11 @@ packaged Snakemake workflow on a configuration file of your own, from any direct
 pliers-prepare --configfile mine.yaml --cores 8
 ```
 
-Clustered splits need MMseqs2, which Snakemake installs into its own conda environment
-at run time; that one rule therefore needs `conda` (or `mamba`) on the PATH and
-`--software-deployment-method conda`. Nothing else does.
+Every build needs MMseqs2, which Snakemake installs into its own conda environment at
+run time, so a build needs `conda` (or `mamba`) on the PATH and
+`--software-deployment-method conda`. It is used twice: to cluster proteins for the
+clustered splits, and for the all-vs-all search behind the similarity floor, which is
+reported for every split.
 
 ### With uv (recommended)
 
@@ -107,13 +109,15 @@ pytest -m "not gpu and not snakemake"   # needs the dev extra
 
 All later commands assume the environment is active (`source .venv/bin/activate`).
 
-One pipeline option needs an external tool that is **not** pip-installable:
+The pipeline needs one external tool that is **not** pip-installable:
 
 | Feature | Requirement | How |
 |---|---|---|
-| `split_data.method` = `cluster_target` | MMseqs2 | Provided by `workflow/envs/mmseqs.yaml`; run snakemake with `--software-deployment-method conda` |
+| Every build (the similarity floor's all-vs-all search) | MMseqs2 | Provided by `workflow/envs/mmseqs.yaml`; run snakemake with `--software-deployment-method conda` |
+| `split_data.method` = `cluster_target`, `cluster_drug`, `cluster_both` | MMseqs2 | The same environment, used to cluster proteins |
 
-The default config (`split_data.method: random`) does not need it.
+Before v4.3.0 only the clustered splits needed it. The similarity floor is now computed
+for every split the workflow builds, and that search is what made it mandatory.
 
 ## Quick start
 
@@ -122,7 +126,8 @@ on a GPU or without one:
 
 ```bash
 # 1. Build the graph dataset
-snakemake -s workflow/Snakefile -j4 --configfile config/snakemake/test.yaml
+snakemake -s workflow/Snakefile -j4 --software-deployment-method conda \
+    --configfile config/snakemake/test.yaml
 
 # 2. Train
 pliers-train config/pli/quickstart.yaml
@@ -131,8 +136,9 @@ pliers-train config/pli/quickstart.yaml
 tensorboard --logdir=tb_logs
 ```
 
-Step 1 needs no `--software-deployment-method conda`, because the test config uses the
-default random split; add it for a `cluster_target` split, which needs MMseqs2.
+Step 1 needs `--software-deployment-method conda` so Snakemake can build the MMseqs2
+environment for the similarity floor; the first run therefore spends a minute or two on
+that environment before anything else happens.
 
 `config/pli/quickstart.yaml` is one short run on the dataset step 1 builds, with
 `accelerator: auto` so a GPU is used when there is one. The test dataset has only three
@@ -197,11 +203,15 @@ python workflow/scripts/dataset_index.py 'datasets/*/results/prepare_all/*.pkl' 
 `dataset_stats.py` exits non-zero on two failures worth catching before a GPU run rather
 than after:
 
-- **leakage** — a cold split (`target`, `drug`, `cluster_target`, `cluster_drug`) with an
-  entity on both sides of the train/test boundary.
-- **a degenerate split** — an empty `val` or `test`. `split_data.split_groups` allocates
-  `int(bin_size * frac)` within bins of ten, so a group column with fewer than ten distinct
-  values sends every interaction to train.
+- **leakage** — any cold split (`target`, `drug`, `scaffold`, `cluster_target`,
+  `cluster_drug`, `cluster_both`) with an entity, scaffold or cluster on both sides of the
+  train/test boundary. The comparison is made on the column the split was actually
+  performed on, since entities in one cluster have distinct IDs; for `cluster_both` each
+  axis is compared on its own, because a block differs as soon as either side does.
+- **a degenerate split** — an empty `val` or `test`. `split_data.split_groups` deals a
+  shuffled pattern of split labels across bins of ten, which is unbiased for a partial bin,
+  but five groups still cannot be divided 70/20/10, so a small group column can leave a
+  split empty.
 
 ## Ablations
 
@@ -315,6 +325,9 @@ Every release is archived on Zenodo. Cite the version you used, or the concept D
 | 4.2.0 | <https://doi.org/10.5281/zenodo.25615656> |
 | 4.1.0 | <https://doi.org/10.5281/zenodo.25079072> |
 | all versions, 4.2.0 onwards | <https://doi.org/10.5281/zenodo.25615655> |
+
+A per-version row is added once Zenodo has minted that release's record; until then cite
+the concept DOI above, which always resolves to the latest release.
 
 Releases up to 4.1.0 sit under an older concept DOI,
 <https://doi.org/10.5281/zenodo.24586712>, which resolves to 4.1.0 and no longer

@@ -1,5 +1,72 @@
 # CHANGELOG
 
+## [v4.3.0] - 2026-12-26
+
+### Fixed
+
+- **The similarity floor was never written on an ordinary build.** `rule baseline` called
+  `report()` without `smiles` and `prot_similarity`, which are what add the
+  `similarity_knn` row, so no shipped `baselines/*.json` held one and the floor existed
+  only for whoever ran the command in REPRODUCING §5b by hand. The rule now takes the
+  ligand table and the all-vs-all identity table as inputs and every baseline JSON carries
+  the similarity floor, with the `k` it averaged. **MMseqs2 is therefore needed for every
+  build**, not only for the clustered splits; the search is seconds, but it needs
+  `--software-deployment-method conda` or MMseqs2 on `PATH`. Artifact names are unchanged.
+- **The leakage gate silently skipped `scaffold` and `cluster_both`.** `COLD_SPLITS` in
+  `dataset_stats.py` held four methods, so for the two protocols added in 4.2.0 no
+  `leakage_overlap` was written and `main()` had nothing to fail on, while the README and
+  REPRODUCING described the gate as running on every build. Both are now checked. For
+  `cluster_both` each axis is compared separately: the group names a block,
+  `<prot cluster>|<drug cluster>`, and two blocks differ as soon as either side does, so a
+  protein cluster sitting in train and in test under different ligand clusters gave a
+  reassuring overlap of 0. `scaffold` without a group column is now reported as unchecked
+  rather than clean, as the clustered splits already were.
+- **The attrition row read `n/a` on any fresh build.** `dataset_stats.py` built the
+  `parse_dataset` filename without the seed, which `rule parse_dataset` has written into
+  it since 4.1.0; the resulting `FileNotFoundError` was swallowed and
+  `interactions_after_filtering` became `None`. The published numbers are unaffected -
+  they were read off runs whose `parse_dataset` files predate the rename - but a clean
+  rebuild reported nothing.
+- `BOSS` credited a chance model with skill when the reference was below its no-skill
+  point: with an AUROC floor of 0.4, a coin flip scored +0.167. The reference is now
+  clamped at the metric's no-skill value where it has a constant one (`auc` and `ci` at
+  0.5, `mcc`, `pearson`, `spearman`, `rm2` and `explained_variance` at 0). `acc`, `auprc`,
+  `mae` and `mse` depend on the class balance or the label scale and are left alone.
+- **A protein MMseqs2 never aligned was missing from the identity table**, self-hit
+  included - its prefilter can drop a short or low-complexity sequence entirely. Absent
+  from the table, it was also absent from the matrix `SimilarityKNN` builds, so the
+  baseline could not find it and answered the training mean for every pair that used it
+  instead of letting it be its own nearest neighbour. `prot_similarity.py` now writes a
+  self-identity row for every protein, which is true by definition rather than by
+  alignment. Found by scoring one cell through both this package and the independent
+  reimplementation behind the manuscript's published-split floors: that was the only
+  disagreement between them, and with it fixed the two now agree on every pair.
+- `REPRODUCING.md` §5b ran `snakemake` with no `-s workflow/Snakefile`, and pointed
+  `--smiles` at `resources/lig.tsv` instead of `resources/tables/lig.tsv`. The same missing
+  `-s` is fixed in the Snakemake and training notes.
+
+### Added
+
+- **An HTML report per built dataset.** A new `report` rule renders
+  `results/report/<name>.html` from the `dataset_stats` and `baseline` JSONs the pipeline
+  already writes: attrition per stage, split composition, class balance, the leakage
+  overlap with its verdict, graph sizes, and every baseline including the similarity floor.
+  No metric is computed there. The page carries the PLIERS mark and its palette - ink,
+  the object's whites, the two blues, and the soft yellow that marks the chosen thing,
+  which here is the similarity floor's row - and links no webfont or stylesheet, so it
+  renders with no network at all. Also available as `pliers-report <stats.json>
+  <baselines.json> --output report.html`.
+- `BaseBaseline.bootstrap` now says how many draws it discarded as single-class, so a
+  narrow interval can be judged rather than taken at face value.
+
+### Changed
+
+- `config/snakemake/*_esm.yaml` use `method: plm`; `esm` is the deprecated alias and warns.
+  The artifact hash is unchanged by construction, since `normalise_features` resolves the
+  alias before anything is hashed.
+- `workflow/scripts` is measured by coverage, which it was not; it holds the split
+  protocols and the leakage gate.
+
 ## [v4.2.1] - 2026-12-26
 
 ### Changed

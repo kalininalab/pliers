@@ -1,7 +1,7 @@
 {
   "upload_type": "software",
   "title": "PLIERS: a configurable pipeline for leakage-aware protein-ligand interaction benchmarking",
-  "version": "4.2.1",
+  "version": "4.3.0",
   "license": "mit",
   "creators": [
     {
@@ -20,7 +20,7 @@
       "orcid": "0000-0002-9445-477X"
     }
   ],
-  "description": "<p>PLIERS &mdash; Protein-Ligand Interaction Evaluation, Representation and Splitting &mdash; turns the preparation of protein-ligand interaction benchmarks into configuration. It represents proteins as residue-level contact graphs built from 3D structures (one node per residue, edges between residues whose C-alpha atoms fall within a distance cutoff) or as embeddings from any HuggingFace protein language model, and ligands as molecular graphs, encoding both with graph neural networks. It ships a reproducible Snakemake pipeline that turns protein structures and interaction tables into ready-to-train graph datasets under seven split protocols, and scores every run against label-only baselines so that performance attributable to dataset composition is separated from the rest.</p>",
+  "description": "<p>PLIERS &mdash; Protein-Ligand Interaction Evaluation, Representation and Splitting &mdash; turns the preparation of protein-ligand interaction benchmarks into configuration. It represents proteins as residue-level contact graphs built from 3D structures (one node per residue, edges between residues whose C-alpha atoms fall within a distance cutoff) or as embeddings from any HuggingFace protein language model, and ligands as molecular graphs, encoding both with graph neural networks. It ships a reproducible Snakemake pipeline that turns protein structures and interaction tables into ready-to-train graph datasets under seven split protocols, and scores every run against two families of floor - label-only baselines, which isolate the performance attributable to dataset composition, and a similarity baseline that copies the labels of similar pairs without any learned representation.</p>",
   "keywords": [
     "protein-ligand interaction",
     "graph neural networks",
@@ -30,8 +30,8 @@
   ],
   "related_identifiers": [
     {
-      "identifier": "10.5281/zenodo.24586712",
-      "relation": "isNewVersionOf",
+      "identifier": "10.5281/zenodo.25615655",
+      "relation": "isPartOf",
       "resource_type": "software",
       "scheme": "doi"
     }

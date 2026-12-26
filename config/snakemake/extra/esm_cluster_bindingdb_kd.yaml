@@ -2,7 +2,7 @@
 source: datasets/bindingdb_kd/resources
 prots:
   features:
-    method: esm
+    method: plm # ESM-1b is the default model_id; `esm` is the deprecated alias
 parse_dataset:
   unit: nM
   threshold: 100
