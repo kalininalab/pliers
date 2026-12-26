@@ -306,3 +306,23 @@ class TestBestBaseline:
     def test_unreported_metric_is_rejected(self):
         with pytest.raises(KeyError):
             best_baseline("ci", self.BASELINES)
+
+    def test_a_similarity_baseline_never_becomes_the_label_only_floor(self):
+        """The two families answer different questions, so a strong kNN must not raise
+        the label-only floor and silently turn a BOSS into a similarity score."""
+        mixed = self.BASELINES | {"similarity_knn": {"auc": 0.95, "mcc": 0.6, "mse": 0.2}}
+        assert best_baseline("auc", mixed) == 0.843
+        assert best_baseline("mcc", mixed) == 0.231
+        assert best_baseline("mse", mixed) == 0.9
+
+    def test_the_similarity_floor_is_reachable_on_purpose(self):
+        assert best_baseline("auc", self.BASELINES | {"similarity_knn": {"auc": 0.95}}, family="similarity") == 0.95
+
+    def test_asking_for_an_absent_family_is_rejected(self):
+        """Loudly: a missing similarity baseline must not fall back to the label-only one."""
+        with pytest.raises(KeyError):
+            best_baseline("auc", self.BASELINES, family="similarity")
+
+    def test_unknown_family_is_rejected(self):
+        with pytest.raises(ValueError):
+            best_baseline("auc", self.BASELINES, family="label-only")

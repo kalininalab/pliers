@@ -97,6 +97,11 @@ def report(
 def score(model_metrics: dict, baselines: str | dict) -> dict:
     """BOSS of a model against the label-only floor, as ``{metric: {...}}``.
 
+    When ``baselines`` also holds a similarity baseline, its floor and BOSS are reported
+    beside the label-only pair under ``similarity_baseline`` and ``similarity_boss``,
+    never merged into it: one family sees labels alone, the other sequences and SMILES,
+    so a single "floor" number would hide which question was asked.
+
     Turns a metric a reader cannot calibrate ("AUROC 0.89") into one they can ("the model
     closes 28% of the gap the labels alone leave"). ``baselines`` is the JSON the pipeline
     writes beside each split, by path or already loaded; ``model_metrics`` is a test-metric
@@ -118,11 +123,19 @@ def score(model_metrics: dict, baselines: str | dict) -> dict:
         except KeyError:
             continue
         scored[metric] = {"model": value, "baseline": base, "boss": boss(metric, value, base)}
+        try:
+            similar = best_baseline(metric, baselines, family="similarity")
+        except KeyError:
+            continue
+        scored[metric] |= {"similarity_baseline": similar, "similarity_boss": boss(metric, value, similar)}
 
     if not scored:
         print("No metric is reported on both sides; nothing to score.")
     for metric, row in scored.items():
-        print(f"{metric:10} model {row['model']:.3f}  floor {row['baseline']:.3f}  BOSS {row['boss']:+.3f}")
+        line = f"{metric:10} model {row['model']:.3f}  label-only {row['baseline']:.3f} BOSS {row['boss']:+.3f}"
+        if "similarity_boss" in row:
+            line += f"  |  similarity {row['similarity_baseline']:.3f} BOSS {row['similarity_boss']:+.3f}"
+        print(line)
     return scored
 
 

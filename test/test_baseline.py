@@ -108,6 +108,20 @@ class TestScore:
         """A classification model against a regression floor, rather than nonsense."""
         assert score({"auc": 0.887}, {"max": {"mse": 1.0, "ci": 0.5}}) == {}
 
+    def test_both_floors_are_reported_side_by_side(self):
+        """A report holding both families scores against both, and the label-only BOSS
+        is byte-for-byte what it was before the similarity baseline existed."""
+        mixed = self.BASELINES | {"similarity_knn": {"auc": 0.871, "mcc": 0.40}}
+        out = score({"auc": 0.887}, mixed)
+        assert out["auc"]["baseline"] == 0.843
+        assert out["auc"]["boss"] == score({"auc": 0.887}, self.BASELINES)["auc"]["boss"]
+        assert out["auc"]["similarity_baseline"] == 0.871
+        assert out["auc"]["similarity_boss"] == pytest.approx(0.124, abs=0.001)
+
+    def test_no_similarity_keys_without_a_similarity_baseline(self):
+        """Absent, not silently equal to the label-only floor."""
+        assert "similarity_boss" not in score({"auc": 0.887}, self.BASELINES)["auc"]
+
     def test_reads_a_json_path(self, tmp_path):
         """What the pipeline writes beside each split is a file, not a dict."""
         path = tmp_path / "baseline.json"

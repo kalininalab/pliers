@@ -25,11 +25,12 @@ def _tanimoto_matrix(smiles: dict[str, str]) -> tuple[dict[str, int], np.ndarray
         fingerprints.append(None if mol is None else generator.GetFingerprint(mol))
 
     matrix = np.zeros((len(ids), len(ids)), dtype=np.float32)
+    columns = [j for j, fp in enumerate(fingerprints) if fp is not None]
+    known = [fingerprints[j] for j in columns]
     for i, left in enumerate(fingerprints):
         if left is None:
             continue
-        known = [(j, fp) for j, fp in enumerate(fingerprints) if fp is not None]
-        matrix[i, [j for j, _ in known]] = DataStructs.BulkTanimotoSimilarity(left, [fp for _, fp in known])
+        matrix[i, columns] = DataStructs.BulkTanimotoSimilarity(left, known)
     return codes, matrix
 
 

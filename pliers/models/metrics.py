@@ -277,15 +277,33 @@ def boss(metric: str, model: float, baseline: float) -> float:
     return (model - baseline) / (oracle - baseline)
 
 
-def best_baseline(metric: str, baselines: dict) -> float:
-    """The label-only baseline closest to the oracle on ``metric``.
+# Baselines that read protein sequences and ligand SMILES rather than labels alone. They
+# answer a different question from the label-only floor, so they never enter it: mixing
+# the two would silently relabel a similarity floor as a label-only one.
+SIMILARITY_BASELINES = frozenset({"similarity_knn"})
+
+
+def best_baseline(metric: str, baselines: dict, family: str = "label_only") -> float:
+    """The baseline of ``family`` closest to the oracle on ``metric``.
 
     Deliberately optimistic: picking the strongest of several baselines per metric makes
     the resulting BOSS a *lower bound* on the model's skill, so a positive score cannot be
     an artefact of having chosen a weak reference. ``baselines`` is what ``report`` writes,
-    ``{baseline name: {metric: value}}``.
+    ``{baseline name: {metric: value}}``, which may hold both families at once.
+
+    Args:
+        family: ``label_only`` (the BOSS reference) or ``similarity``.
+
+    Raises:
+        KeyError: if no baseline of that family reports ``metric``.
+        ValueError: if ``family`` is not one of the two.
     """
-    values = [m[metric] for m in baselines.values() if metric in m]
+    if family not in ("label_only", "similarity"):
+        raise ValueError(f"Unknown baseline family {family!r}")
+    wanted = family == "similarity"
+    values = [
+        m[metric] for name, m in baselines.items() if (name in SIMILARITY_BASELINES) == wanted and metric in m
+    ]
     if not values:
-        raise KeyError(f"No baseline reports {metric!r}")
+        raise KeyError(f"No {family} baseline reports {metric!r}")
     return max(values) if ORACLE[metric] == 1.0 else min(values)
