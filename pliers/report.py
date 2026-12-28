@@ -6,14 +6,19 @@ is that the numbers a reader needs to judge a result (what was discarded, how th
 was drawn, whether it leaks, and the floors the result has to clear) stop being spread
 over a pickle and two hash-named files.
 
+Two figures lead the page, drawn as inline SVG from those same two files: attrition and
+split composition on one axis, and every floor against its no-skill point. Both are
+rendered rather than computed, and neither needs a plotting library.
+
     pliers-report <dataset_stats.json> <baseline.json> --output report.html
 """
 
 import html
 import json
+import math
 import os
 
-from .models.metrics import SIMILARITY_BASELINES
+from .models.metrics import NO_SKILL, ORACLE, SIMILARITY_BASELINES
 
 # Metric order per task, so the columns read the way the manuscript's tables do. Anything
 # unrecognised is appended alphabetically rather than dropped.
@@ -55,6 +60,26 @@ tr.highlight td { background: #fbe3a1; }
 .bad { color: #b3131f; font-weight: 700; }
 .warn { color: #80560a; font-weight: 600; }
 footer { color: #585a63; font-size: .8rem; margin-top: 2.4rem; }
+figure {
+  margin: 0 0 .9rem; background: #ffffff; border: 2px solid #1b1b1f; border-radius: 12px;
+  padding: 1rem 1.1rem .8rem;
+}
+svg.plot { width: 100%; height: auto; display: block; }
+svg.plot text { font: 11px Lexend, "Trebuchet MS", system-ui, sans-serif; fill: #1b1b1f; }
+svg.plot .lab, svg.plot .tick, svg.plot .ref-lab { fill: #585a63; }
+svg.plot .cap { font-weight: 600; letter-spacing: .04em; }
+svg.plot .val {
+  font-variant-numeric: tabular-nums;
+  paint-order: stroke fill; stroke: #ffffff; stroke-width: 3px; stroke-linejoin: round;
+}
+svg.plot .inside { fill: #ffffff; font-weight: 600; }
+svg.plot .inside-ink { fill: #1b1b1f; font-weight: 600; }
+svg.plot .ref { stroke: #585a63; stroke-width: 1.5; stroke-dasharray: 6 4; }
+svg.plot .axis { stroke: #c9cbd4; stroke-width: 1; }
+figcaption { color: #585a63; font-size: .8rem; margin-top: .6rem; display: flex; gap: 1rem; flex-wrap: wrap; align-items: center; }
+.key { display: inline-flex; align-items: center; gap: .35rem; }
+.key i { width: 11px; height: 11px; border-radius: 3px; display: inline-block; }
+p.bad { margin: .4rem 0 0; font-size: .85rem; }
 """
 
 
@@ -195,15 +220,202 @@ def _baselines(baselines: dict) -> str:
     return _table(["Baseline"] + ordered, rows)
 
 
+# Figure ink: the blue is every number read off labels alone, the gold the thing a reader
+# came for - the similarity floor, and the test split it is measured on. Both pairs pass
+# the adjacent colour-vision and contrast checks on white, which the artwork's pale
+# yellow does not, so the highlighted row and the gold mark are different yellows.
+BLUE, GOLD, GREEN, MUTED, SURFACE = "#3f77b5", "#d9a200", "#1a6b33", "#585a63", "#ffffff"
+SPLIT_INK = {"train": BLUE, "val": GREEN, "test": GOLD}
+
+# Only metrics whose best value is 1 are plotted: MAE and MSE share no scale with them and
+# are read the other way round, so they stay in the table rather than join a 0..1 axis.
+PLOTTED = tuple(m for m in METRIC_ORDER if ORACLE.get(m) == 1.0)
+
+FIG_W, LABEL_W, END_W = 744, 170, 62
+
+
+def _num(value) -> bool:
+    """A number that can be drawn: not None, not a bool, not NaN or infinity."""
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+
+
+def _x(value: float, lo: float, hi: float, left: float, width: float) -> float:
+    return left + (value - lo) / (hi - lo) * width
+
+
+def _text(x, y, label, klass="", anchor="") -> str:
+    attrs = f' class="{klass}"' if klass else ""
+    attrs += f' text-anchor="{anchor}"' if anchor else ""
+    return f'<text x="{x:.1f}" y="{y:.1f}"{attrs}>{html.escape(str(label))}</text>'
+
+
+def _fits(label: str, width: float) -> bool:
+    """Whether a label fits inside a mark, measured rather than hoped for."""
+    return len(label) * 6.4 + 14 <= width
+
+
+def _bar(x: float, y: float, width: float, height: float, fill: str, title: str, radius: float = 4) -> str:
+    """One mark, with a native tooltip, rounded at the data end and square at the baseline."""
+    r = min(radius, width)
+    path = (
+        f"M{x:.1f} {y:.1f} H{x + width - r:.1f} Q{x + width:.1f} {y:.1f} {x + width:.1f} {y + r:.1f} "
+        f"V{y + height - r:.1f} Q{x + width:.1f} {y + height:.1f} {x + width - r:.1f} {y + height:.1f} "
+        f"H{x:.1f} Z"
+    )
+    return f'<path d="{path}" fill="{fill}"><title>{html.escape(title)}</title></path>'
+
+
+def _flow(stats: dict) -> str:
+    """Attrition and split composition on one scale: what was dropped, and what is left.
+
+    Three stage bars share the raw count's axis, and the last row cuts the final count into
+    train, val and test - so a test split that is a sliver of the raw data looks like one.
+    """
+    stages = [
+        ("Raw interactions", stats.get("raw_interactions")),
+        ("After filtering", stats.get("interactions_after_filtering")),
+        ("Final interactions", stats.get("final_interactions")),
+    ]
+    stages = [(label, value) for label, value in stages if _num(value) and value > 0]
+    if not stages:
+        return ""
+    splits = [(name, stats.get(f"{name}_interactions")) for name in ("train", "val", "test")]
+    splits = [(name, value) for name, value in splits if _num(value) and value > 0]
+
+    total = max(value for _, value in stages)
+    width, row, bar = FIG_W - LABEL_W - END_W, 34, 22
+    rows, marks = [*stages, ("by split", None)] if splits else stages, []
+    for index, (label, value) in enumerate(rows):
+        y = index * row
+        marks.append(_text(LABEL_W - 12, y + bar / 2 + 4, label, "lab", "end"))
+        if value is None:
+            continue
+        marks.append(_bar(LABEL_W, y, max(width * value / total, 1.5), bar, BLUE, f"{label}: {value:,}"))
+        marks.append(_text(LABEL_W + width * value / total + 8, y + bar / 2 + 4, f"{value:,}", "val"))
+
+    if splits:
+        y, offset = (len(rows) - 1) * row, LABEL_W
+        shown = sum(value for _, value in splits)
+        # Shares are of the final count, as the Splits table reports them; a split that
+        # does not account for all of it leaves the bar visibly short.
+        whole = stats["final_interactions"] if _num(stats.get("final_interactions")) else shown
+        for name, value in splits:
+            # The segments are cut from the final count, so a split that does not sum to it
+            # would quietly rescale; the mismatch note below says so instead.
+            span = max(width * value / total - 2, 1.5)
+            share = f"{value / whole:.0%}"
+            marks.append(
+                f'<rect x="{offset:.1f}" y="{y}" width="{span:.1f}" height="{bar}" rx="4" fill="{SPLIT_INK[name]}">'
+                f"<title>{name}: {value:,} ({share} of the final count)</title></rect>"
+            )
+            if _fits(share, span):
+                klass = "inside-ink" if name == "test" else "inside"
+                marks.append(_text(offset + 7, y + bar / 2 + 4, share, klass))
+            offset += width * value / total
+        marks.append(_text(offset + 8, y + bar / 2 + 4, f"{shown:,}", "val"))
+
+    height = len(rows) * row
+    keys = "".join(
+        f'<span class="key"><i style="background:{SPLIT_INK[name]}"></i>{name}</span>' for name, _ in splits
+    )
+    note = ""
+    if splits and _num(stats.get("final_interactions")) and shown != stats["final_interactions"]:
+        note = (
+            f'<p class="bad">The splits sum to {shown:,}, not the final '
+            f"{stats['final_interactions']:,}: the bar above is short by the difference.</p>"
+        )
+    return (
+        f'<figure><svg class="plot" viewBox="0 0 {FIG_W} {height}" role="img" width="{FIG_W}" height="{height}" '
+        f'aria-label="Interactions surviving each stage, and the final count split into train, val and test">'
+        f"{''.join(marks)}</svg>"
+        f"<figcaption>{keys}</figcaption>{note}</figure>"
+    )
+
+
+def _baseline_plot(baselines: dict) -> str:
+    """Every floor on one axis per metric, against the no-skill point a model must clear.
+
+    The dots are what the table lists; the dashed line is the constant-prediction floor
+    (``max``), which is 0.5 for AUROC but the positive rate for AUPRC, so "beats chance"
+    cannot be read off the metric alone.
+    """
+    rows = [name for name in sorted(baselines) if name != "max"]
+    metrics = [m for m in PLOTTED if any(_num(baselines[name].get(m)) for name in rows)]
+    if not rows or not metrics:
+        return ""
+
+    panels, top = [], 0
+    for metric in metrics:
+        values = [baselines[name][metric] for name in rows if _num(baselines[name].get(metric))]
+        reference = baselines.get("max", {}).get(metric)
+        reference = reference if _num(reference) else NO_SKILL.get(metric)
+        # Floored to a clean tenth: the axis must start where its tick label says it
+        # does, and a negative score then keeps room for its own label.
+        lo = math.floor(min([0.0, *values] + ([reference] if _num(reference) else [])) * 10) / 10
+        hi, width, row = 1.0, FIG_W - LABEL_W - END_W, 26
+        panels.append(_text(0, top + 13, metric.upper(), "cap"))
+        top += 22
+
+        if _num(reference):
+            x = _x(reference, lo, hi, LABEL_W, width)
+            panels.append(f'<line x1="{x:.1f}" y1="{top}" x2="{x:.1f}" y2="{top + len(rows) * row:.1f}" class="ref"/>')
+            panels.append(_text(x, top - 5, f"no skill {reference:.3f}", "ref-lab", "middle"))
+        for index, name in enumerate(rows):
+            value, y = baselines[name].get(metric), top + index * row + row / 2
+            panels.append(_text(LABEL_W - 12, y + 4, name, "lab", "end"))
+            if not _num(value):
+                panels.append(_text(LABEL_W + 4, y + 4, "n/a", "val"))
+                continue
+            ink = GOLD if name in SIMILARITY_BASELINES else BLUE
+            x, base = (
+                _x(value, lo, hi, LABEL_W, width),
+                _x(reference if _num(reference) else lo, lo, hi, LABEL_W, width),
+            )
+            panels.append(
+                f'<line x1="{base:.1f}" y1="{y:.1f}" x2="{x:.1f}" y2="{y:.1f}" stroke="{ink}" stroke-width="2"/>'
+            )
+            panels.append(
+                f'<circle cx="{x:.1f}" cy="{y:.1f}" r="4.5" fill="{ink}" stroke="{SURFACE}" stroke-width="2">'
+                f"<title>{html.escape(name)} {metric}: {value:.3f}</title></circle>"
+            )
+            # A value below the reference is labelled on its own side, or the text runs
+            # back along the stem and through the dashed line.
+            label = f"{value:.3f}"
+            left = _num(reference) and value < reference and x - 11 - len(label) * 6.4 > LABEL_W
+            panels.append(_text(x - 11 if left else x + 11, y + 4, label, "val", "end" if left else ""))
+        top += len(rows) * row
+        panels.append(
+            f'<line x1="{LABEL_W}" y1="{top + 1}" x2="{LABEL_W + width}" y2="{top + 1}" class="axis"/>'
+            + _text(LABEL_W, top + 16, f"{lo:.1f}", "tick", "middle")
+            + _text(LABEL_W + width, top + 16, "1.0", "tick", "middle")
+        )
+        top += 38
+
+    dropped = sorted({m for row in baselines.values() for m in row if m != "k"} - set(metrics))
+    note = (
+        f"Plotted: the metrics whose best value is 1. {', '.join(dropped)} is in the table below." if dropped else ""
+    )
+    note = note.replace("is in the table", "are in the table") if len(dropped) > 1 else note
+    keys = (
+        f'<span class="key"><i style="background:{BLUE}"></i>label-only floor</span>'
+        f'<span class="key"><i style="background:{GOLD}"></i>similarity floor</span>'
+    )
+    return (
+        f'<figure><svg class="plot" viewBox="0 0 {FIG_W} {top}" role="img" width="{FIG_W}" height="{top}" '
+        f'aria-label="Each baseline\'s score per metric, against the constant-prediction floor">'
+        f"{''.join(panels)}</svg><figcaption>{keys}{html.escape(note)}</figcaption></figure>"
+    )
+
+
 def render(stats: dict, baselines: dict) -> str:
     """The whole page, as one HTML string."""
     source = stats.get("source") or "unknown source"
     sections = [
-        ("Attrition", _attrition(stats)),
+        ("Attrition", _flow(stats) + _attrition(stats)),
         ("Labels", _labels(stats)),
         (f"Splits ({_fmt(stats.get('split_method'))})", _splits(stats)),
         ("Graphs", _graphs(stats)),
-        ("Baselines", _baselines(baselines)),
+        ("Baselines", _baseline_plot(baselines) + _baselines(baselines)),
     ]
     body = "".join(f"<h2>{html.escape(title)}</h2>{content}" for title, content in sections)
     return (

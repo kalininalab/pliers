@@ -56,6 +56,22 @@
   which here is the similarity floor's row - and links no webfont or stylesheet, so it
   renders with no network at all. Also available as `pliers-report <stats.json>
   <baselines.json> --output report.html`.
+
+  Two figures lead the page, both inline SVG drawn from the same JSON as the tables
+  below them, so the page stays self-contained and needs no plotting library:
+
+  - **Attrition and split composition on one axis.** Raw, filtered and final interactions
+    as three bars on the raw count's scale, and a fourth row cutting the final count into
+    train, val and test - so a test split that is 10% of what survived looks like 10% of
+    what survived. Shares are of the final count, as the splits table reports them; if the
+    splits do not sum to it the bar stops visibly short and a red line says by how much.
+  - **Every floor against the no-skill point, one panel per metric.** The dots are the
+    table's numbers; the dashed line is the constant-prediction floor (`max`), which is
+    0.5 for AUROC but the positive rate for AUPRC - so "beats chance" cannot be misread
+    off the metric name. The similarity floor is gold, the label-only floors blue. Only
+    metrics whose best value is 1 are plotted: MAE and MSE share no axis with them and
+    stay in the table, which the caption says. A NaN (`ci` on a degenerate split) is drawn
+    as `n/a` rather than becoming a coordinate.
 - `BaseBaseline.bootstrap` now says how many draws it discarded as single-class, so a
   narrow interval can be judged rather than taken at face value.
 
