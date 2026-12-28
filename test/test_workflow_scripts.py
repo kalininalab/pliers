@@ -787,3 +787,72 @@ class TestPlmBatches:
 
     def test_a_sequence_over_the_budget_gets_its_own_batch(self):
         assert [5000] in [[[5000, 10, 10][i] for i in g] for g in batches([5000, 10, 10], 100)]
+
+
+class TestClusteredSplitsAreLeakageFree:
+    """The paper calls these splits leakage-aware; this is the property that claims.
+
+    `dataset_stats.py` checks the shipped artifacts, which only tells you about the
+    datasets that were built. These assert the property of the splitter itself: no
+    cluster may appear on both sides of the train/test boundary, so no test pair has a
+    relative in training. `split_random` is the control -- it is expected to leak, and
+    a run in which it does not would mean the fixture, not the splitter, decides.
+    """
+
+    @pytest.fixture
+    def inter(self):
+        """60 proteins in 20 clusters of 3, 45 ligands in 15 clusters of 3, fully crossed."""
+        prot = [f"P{i}" for i in range(60)]
+        drug = [f"D{j}" for j in range(45)]
+        pairs = [(p, d) for p in prot for d in drug]
+        return pd.DataFrame(
+            {
+                "Target_ID": [p for p, _ in pairs],
+                "Drug_ID": [d for _, d in pairs],
+                "Y": [(i % 2) for i in range(len(pairs))],
+            }
+        )
+
+    @pytest.fixture
+    def prot_clusters(self):
+        return {f"P{i}": f"PC{i // 3}" for i in range(60)}
+
+    @pytest.fixture
+    def drug_clusters(self):
+        return {f"D{j}": f"DC{j // 3}" for j in range(45)}
+
+    @staticmethod
+    def _crossing(out, col):
+        """Values of `col` that occur in both the train and the test split."""
+        by = out.groupby(col)["split"].agg(set)
+        return {g for g, s in by.items() if {"train", "test"} <= s}
+
+    def test_one_sided_cluster_split_keeps_clusters_whole(self, inter, prot_clusters):
+        out = split_groups(add_group_column(inter, "Target_ID", prot_clusters), col_name=GROUP_COL)
+        assert self._crossing(out, GROUP_COL) == set()
+        assert self._crossing(out, "Target_ID") == set()
+
+    def test_doubly_cold_holds_out_both_axes(self, inter, prot_clusters, drug_clusters):
+        out = split_blocks(inter, prot_clusters, drug_clusters)
+        train = out[out["split"] == "train"]
+        test = out[out["split"] == "test"]
+        assert set(train["Target_ID"].map(prot_clusters)) & set(test["Target_ID"].map(prot_clusters)) == set()
+        assert set(train["Drug_ID"].map(drug_clusters)) & set(test["Drug_ID"].map(drug_clusters)) == set()
+        assert set(train["Target_ID"]) & set(test["Target_ID"]) == set()
+        assert set(train["Drug_ID"]) & set(test["Drug_ID"]) == set()
+
+    def test_doubly_cold_keeps_only_diagonal_blocks(self, inter, prot_clusters, drug_clusters):
+        """Every surviving pair's two cluster ids must agree on their split."""
+        out = split_blocks(inter, prot_clusters, drug_clusters)
+        assert len(out) < len(inter)
+        prot_of = out.groupby(out["Target_ID"].map(prot_clusters))["split"].agg(set)
+        drug_of = out.groupby(out["Drug_ID"].map(drug_clusters))["split"].agg(set)
+        assert all(len(s) == 1 for s in prot_of), "a protein cluster spans two splits"
+        assert all(len(s) == 1 for s in drug_of), "a ligand cluster spans two splits"
+
+    def test_the_random_split_does_leak(self, inter, prot_clusters):
+        """The control: without clustering, relatives land on both sides."""
+        out = split_random(inter)
+        out = add_group_column(out, "Target_ID", prot_clusters)
+        assert self._crossing(out, "Target_ID"), "random split kept every protein to one side"
+        assert self._crossing(out, GROUP_COL), "random split kept every cluster whole"
