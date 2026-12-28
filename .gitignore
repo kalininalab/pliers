@@ -54,3 +54,6 @@ results/
 # project configuration and belongs in the repo.
 .claude/worktrees/
 .claude/settings.local.json
+
+# Working notes for the manuscript, not part of the package.
+PAPER_CHANGES.md
